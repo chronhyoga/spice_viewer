@@ -1,0 +1,1444 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="description" content="讀取 HSPICE 格式的 BSIM4 模型庫,選元件與 corner 畫 Id–Vg,萃取 Vt、SS、gm、Ion/Ioff 並列出模型參數。純前端、不上傳資料。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SPICE 模型 Id–Vg 檢視器 v3</title>
+<style>
+:root{--canvas:#eef1f5;--panel:#fff;--ink:#1c2433;--mut:#667085;--line:#dfe3ea;--soft:#f6f8fb;--navy:#16223a;--navy2:#22314f;--amber:#f2b632;--pri:#2456c8;--bad:#b42318;--warn:#b54708;--ok:#15803d}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;background:var(--canvas);color:var(--ink);font-size:14px;line-height:1.45}
+.app{display:grid;grid-template-columns:270px minmax(0,1fr);min-height:100vh}
+.side{background:var(--navy);color:#c8d2e3;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:16px 12px;gap:12px;overflow:hidden}
+.brand{display:flex;gap:10px;align-items:center;padding:0 4px}
+.logo{width:30px;height:30px;flex:none;border-radius:6px;background:linear-gradient(135deg,#3d5a8f,#5e7fb8);position:relative;overflow:hidden}
+.logo::before{content:"";position:absolute;left:5px;right:5px;bottom:6px;height:16px;border-left:2px solid var(--amber);border-bottom:2px solid var(--amber)}
+.logo::after{content:"";position:absolute;left:8px;bottom:8px;width:16px;height:12px;border-top:2px solid #fff;border-radius:12px 0 0 0;transform:skewX(-20deg)}
+.brand .name{color:#fff;font-weight:700;font-size:15px}
+.brand .ver{font-size:11.5px;color:#8e9bb5}
+.act{display:flex;flex-direction:column;gap:6px}.act label button,.act>button{width:100%}
+.fileinfo{font-size:12px;color:#8e9bb5;padding:0 4px;word-break:break-all}
+.side input[type=search]{width:100%;background:#22314f;border:1px solid #33456a;color:#fff;border-radius:8px;padding:6px 9px;font:inherit;font-size:13px}
+.side input[type=search]::placeholder{color:#7d8aa6}
+#devList{flex:1;overflow:auto;margin:0 -4px;padding:0 4px}
+.dgrp{font-size:11.5px;color:#7d8aa6;padding:10px 8px 4px;letter-spacing:.3px}
+.dev{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;padding:6px 10px 6px 11px;border-radius:8px;border-left:3px solid transparent;color:#c8d2e3}
+.dev:hover{background:var(--navy2)}
+.dev:focus-visible{outline:2px solid var(--amber)}
+.dev.on{background:#25365a;border-left-color:var(--amber);color:#fff}
+.dev .t{font-weight:650;font-size:13.5px;display:flex;gap:6px;align-items:center}
+.dev .d{font-size:11.5px;color:#8e9bb5;margin-top:1px}
+.dev.on .d{color:#b9c5dc}
+.tp{font-size:10.5px;border-radius:7px;padding:0 6px;line-height:16px;font-weight:600}
+.tp.n{background:#1f3b77;color:#bcd0ff}.tp.p{background:#5a2d4a;color:#ffc9e6}
+.foot{border-top:1px solid #2a3a5a;padding-top:10px;font-size:12.5px}
+.foot label{display:flex;gap:7px;align-items:center;cursor:pointer;color:#dfe6f2}
+.wrap{padding:18px 22px 40px;min-width:0;max-width:1700px}
+.pghead{display:flex;gap:16px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;margin:2px 0 14px}
+.pghead h1{font-size:21px;margin:0;font-weight:700;display:flex;gap:10px;align-items:center}
+.pghead p{margin:3px 0 0;color:var(--mut);font-size:13px;max-width:90ch}
+.acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.acts::before{content:"下載";font-size:12px;color:var(--mut);margin-right:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px;min-width:0}
+.card h3{font-size:14.5px;margin:0 0 10px;color:#22304a;font-weight:700}
+.card h3 .sub{font-weight:400;color:var(--mut);font-size:12.5px;margin-left:8px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px}
+.cg{border:1px solid var(--line);border-radius:10px;padding:6px 12px 10px;margin:0;background:var(--soft);min-width:0}
+.cg legend{font-size:12px;color:#4a5872;font-weight:650;padding:0 6px;margin-left:-4px}
+.cgb{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end}
+label.f{display:flex;flex-direction:column;gap:3px}
+label.f .k{font-size:12px;color:#4a5872}
+label.f .v{display:flex;align-items:center;gap:5px;font-size:13px;color:#344054;white-space:nowrap}
+label[title]>.k::after{content:"?";display:inline-block;width:13px;height:13px;line-height:13px;margin-left:4px;border-radius:50%;background:#dfe5f0;color:#4a5872;font-size:10px;text-align:center;font-weight:700;vertical-align:1px;cursor:help}
+label.ck{display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;white-space:nowrap}
+label.ck input{margin:0;accent-color:var(--pri);width:15px;height:15px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #d5dbe5;background:#fff;border-radius:16px;padding:3px 10px 3px 7px;font-size:12.5px;cursor:pointer}
+.chip input{margin:0;accent-color:var(--pri)}
+.chip:has(input:checked){border-color:#9db4e6;background:#eef3ff}
+.chip i{width:10px;height:10px;border-radius:50%;display:inline-block}
+button{font:inherit;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:5px 11px;font-size:13px;cursor:pointer}
+button:hover{border-color:#b8c1d1;background:#f8fafc}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--pri);outline-offset:1px}
+button.primary{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600}
+button.primary:hover{background:#1d47a8}
+button.quiet{background:transparent;color:#c8d2e3;border-color:#33456a}
+button.quiet:hover{background:var(--navy2);color:#fff}
+input[type=text],input[type=number],select{font:inherit;padding:4px 7px;border:1px solid #cfd5df;border-radius:7px;font-size:13px;background:#fff;color:var(--ink);height:29px}
+input[type=number]{width:84px}
+input.w{width:150px}
+.hint{font-size:12px;color:var(--mut)}
+.note{font-size:12px;color:var(--mut);line-height:1.65}
+.warnbox{background:#fffaeb;border:1px solid #fedf89;border-left:4px solid #f5a524;border-radius:8px;padding:8px 12px;font-size:12.5px;color:#7a2e0e;margin-top:10px;line-height:1.65}
+.errbox{background:#fef3f2;border:1px solid #fecdca;border-left:4px solid #d92d20;border-radius:8px;padding:8px 12px;font-size:12.5px;color:#912018;margin-top:10px}
+.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media (max-width:1150px){.g2{grid-template-columns:1fr}}
+.chart{position:relative;min-width:0}
+.chart svg{display:block;width:100%;height:auto}
+.tip{position:absolute;pointer-events:none;background:rgba(22,34,58,.94);color:#fff;font-size:11.5px;padding:6px 8px;border-radius:7px;white-space:nowrap;z-index:5;line-height:1.5;font-variant-numeric:tabular-nums}
+.tip b{color:var(--amber)}
+.tip i{display:inline-block;width:10px;height:3px;margin-right:5px;vertical-align:middle}
+.chartbar{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:12px;color:var(--mut);margin-top:6px;padding:5px 10px;background:var(--soft);border:1px solid #e6e9ef;border-radius:9px}
+.chartbar input{width:72px;height:25px;font-size:12px}
+table{border-collapse:collapse;font-size:12.5px;width:100%;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid #edf0f4;padding:5px 8px;text-align:right;white-space:nowrap}
+th{background:#f3f5f9;position:sticky;top:0;z-index:1;color:#3b4862;font-weight:650}
+tr:hover>td{background:#f7f9fd}
+td.l,th.l{text-align:left}
+td.desc{text-align:left;color:var(--mut);white-space:normal;min-width:180px}
+td.diff{background:#fff7e0}
+.tw{overflow:auto;max-height:520px;border:1px solid #e6e9ef;border-radius:9px}
+.sw{display:inline-block;width:16px;height:3px;vertical-align:middle;margin-right:6px;border-radius:2px}
+.tree{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;background:var(--soft);border:1px solid #e6e9ef;border-radius:9px;padding:10px 12px;line-height:1.7;overflow:auto;white-space:pre}
+.tree b{color:#1d4ed8;font-weight:600}
+.tree em{color:#93370d;font-style:normal}
+details.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:10px}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary h3{margin:0}
+details.fold>summary::before{content:"";width:7px;height:7px;border-right:2px solid #667085;border-bottom:2px solid #667085;transform:rotate(-45deg);transition:transform .15s;align-self:center}
+details.fold[open]>summary::before{transform:rotate(45deg)}
+details.fold[open]>summary{margin-bottom:10px}
+.seg{display:inline-flex;border:1px solid #cfd5df;border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;padding:4px 10px;font-size:12.5px}
+.seg button.on{background:var(--pri);color:#fff}
+.dropzone{border:2px dashed #b8c3d6;border-radius:16px;background:#fff;padding:46px 32px;text-align:center;max-width:760px;margin:30px auto}
+.dropzone h2{margin:12px 0 4px;font-size:20px}
+.dropzone p{color:var(--mut);margin:0 0 20px}
+.steps{list-style:none;counter-reset:s;padding:0;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;text-align:left;max-width:660px}
+.steps li{counter-increment:s;background:var(--soft);border-radius:10px;padding:10px 12px 12px;font-size:12.5px;color:#4a5872}
+.steps li::before{content:counter(s);display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--navy);color:#fff;font-size:11.5px;font-weight:700;margin-right:6px}
+.steps b{color:var(--ink);font-size:13.5px}.steps span{display:block;margin-top:4px}
+.curvelogo{width:110px;height:80px;margin:0 auto;display:block}
+body.over .app{outline:3px dashed var(--pri);outline-offset:-6px}
+.badge{display:inline-block;border-radius:10px;padding:0 8px;font-size:12px;line-height:20px;font-weight:600}
+.badge.n{background:#e0eaff;color:#1d4ed8}.badge.p{background:#fde7f3;color:#9e1f63}.badge.x{background:#f2f4f7;color:#475467;font-weight:500}
+@media (max-width:900px){.app{grid-template-columns:1fr}.side{position:static;height:auto;max-height:60vh}.steps{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="side">
+ <div class="brand"><div class="logo" aria-hidden="true"></div><div><div class="name">SPICE 模型 Id–Vg 檢視器</div><div class="ver">v3 · BSIM4 (level 54)</div></div></div>
+ <div class="act"><label><button id="bLoad" class="primary">＋ 載入模型檔</button><input type="file" id="file" accept=".mdl,.lib,.l,.sp,.txt,.inc,.mod,*" hidden></label><button id="bUnload" class="quiet" hidden title="移除目前的模型檔,回到起始畫面,可重新載入其他檔案">✕ 取消模型檔</button></div>
+ <div class="fileinfo" id="fileInfo">尚未載入</div>
+ <input type="search" id="devSearch" placeholder="搜尋元件(名稱或說明)">
+ <div id="devList"></div>
+ <div class="foot"><label><input type="checkbox" id="showMis">也列出 *_mis 內部子電路</label></div>
+</aside>
+<main class="wrap">
+ <div id="empty">
+  <div class="dropzone">
+   <svg class="curvelogo" viewBox="0 0 110 80" aria-hidden="true"><path d="M10 8 V70 H104" fill="none" stroke="#9fb0cc" stroke-width="2"/><path d="M14 66 C40 66 44 60 52 40 S66 16 100 12" fill="none" stroke="#2456c8" stroke-width="3"/><path d="M14 66 C44 66 52 64 60 48 S80 30 100 27" fill="none" stroke="#f2b632" stroke-width="2.5" stroke-dasharray="5 4"/></svg>
+   <h2>把 SPICE 模型檔拖進來</h2>
+   <p>或按 <button class="primary" onclick="document.getElementById('file').click()">載入模型檔</button>(.mdl / .lib,HSPICE 格式)</p>
+   <p class="hint" style="margin:-8px 0 18px">模型檔只在你的瀏覽器裡處理,不會上傳到任何伺服器;關閉頁面後也不會留下任何資料。</p>
+   <ol class="steps"><li><b>載入</b><span>讀取 .lib 區段、corner 參數、子電路與 BSIM4 模型。</span></li><li><b>選元件</b><span>左側選 device,勾選要比較的 corner,填 W / L。</span></li><li><b>看 Id–Vg</b><span>log / 線性圖、Vt、SS、gm、Ion / Ioff 與模型參數。</span></li></ol>
+  </div>
+ </div>
+ <div id="main" hidden>
+  <div class="pghead">
+   <div><h1 id="devTitle"></h1><p id="devDesc"></p></div>
+   <div class="acts"><button id="dlLog">log 圖 PNG</button><button id="dlLin">線性圖 PNG</button><button id="dlChart" class="primary" title="與量測軟體匯出的圖表 CSV 同格式,可直接拖進 IV / CV 分析器比較">分析器格式 CSV</button><button id="dlCsv">曲線 CSV</button><button id="dlPar">參數 CSV</button></div>
+  </div>
+  <div class="card">
+   <div class="ctl">
+    <fieldset class="cg"><legend>元件尺寸</legend><div class="cgb">
+     <label class="f"><span class="k">W(µm)</span><span class="v"><input type="number" id="inW" step="any"></span></label>
+     <label class="f"><span class="k">L(µm)</span><span class="v"><input type="number" id="inL" step="any"></span></label>
+     <label class="f" title="finger 數(NF)。W 為總寬度,每個 finger 寬 W/NF"><span class="k">NF</span><span class="v"><input type="number" id="inNF" min="1" step="1" value="1" style="width:60px"></span></label>
+     <label class="f" title="並聯數(子電路的 Multi / M)"><span class="k">M</span><span class="v"><input type="number" id="inM" min="1" step="1" value="1" style="width:60px"></span></label>
+     <span class="hint" id="rangeHint" style="padding-bottom:6px"></span>
+    </div></fieldset>
+    <fieldset class="cg"><legend>Corner</legend><div class="cgb"><div class="chips" id="cornerChips"></div></div></fieldset>
+    <fieldset class="cg"><legend>偏壓</legend><div class="cgb">
+     <label class="f"><span class="k">Vg 起 / 止 / 間隔(V)</span><span class="v"><input type="number" id="vg0" step="any" style="width:68px"><input type="number" id="vg1" step="any" style="width:68px"><input type="number" id="vgs" step="any" style="width:68px"></span></label>
+     <label class="f" title="可填多個,以逗號分隔,例如 0.05, 1.2。PMOS 請填負值"><span class="k">Vd(V)</span><span class="v"><input type="text" id="vdList" class="w"></span></label>
+     <label class="f" title="可填多個,以逗號分隔"><span class="k">Vb(V)</span><span class="v"><input type="text" id="vbList" class="w" style="width:110px"></span></label>
+     <label class="f" title="可填多個,以逗號分隔"><span class="k">溫度(°C)</span><span class="v"><input type="text" id="tList" class="w" style="width:110px"></span></label>
+    </div></fieldset>
+    <fieldset class="cg"><legend>萃取</legend><div class="cgb">
+     <label class="f" title="定電流 Vt 的判定電流 Ic = I₀ × W/L(W、L 用畫出的尺寸)"><span class="k">定電流 I₀(nA)</span><span class="v"><input type="number" id="inI0" step="any" value="100" style="width:72px"><span id="icShow" class="hint"></span></span></label>
+     <label class="f" title="Ioff 取 Vg 等於此值時的 |Id|"><span class="k">Ioff 取 Vg =</span><span class="v"><input type="number" id="inVoff" step="any" value="0" style="width:64px">V</span></label>
+    </div></fieldset>
+    <fieldset class="cg"><legend>分析器格式 CSV</legend><div class="cgb">
+     <label class="f" title="÷W:Id 除以 W(µm),單位 A/µm,標題加上 (normalized),與量測檔相同。原始:單位 A"><span class="k">Id</span><span class="v"><select id="exNorm"><option value="w">÷W(A/µm,同量測檔)</option><option value="raw">原始(A)</option></select></span></label>
+     <label class="f" title="可用代號:{meas} = 低 Vd 為 VTL、高 Vd 為 VTS;{vb} = |Vb|;{vd} = |Vd|;{dev} = 元件名;{wl} = 尺寸代碼(如 5X16 = W 5 µm、L 1.6 µm);{corner};{t} = 溫度。名稱與量測 item 相同時,分析器會把兩者放在同一個 item 名稱下、以 lot 欄區分"><span class="k">item 名稱</span><span class="v"><input type="text" id="exItem" value="{meas}_{vb}G_{dev}{wl}" style="width:190px"></span></label>
+     <span class="hint" id="exPreview" style="padding-bottom:6px"></span>
+    </div></fieldset>
+   </div>
+   <div id="msgs"></div>
+  </div>
+  <div class="card">
+   <div class="g2">
+    <div class="chart" id="cLog"></div>
+    <div class="chart" id="cLin"></div>
+   </div>
+   <div class="chartbar">
+    <span>log 圖 Y 範圍</span><input type="text" id="yLo" placeholder="如 1e-13"> ~ <input type="text" id="yHi" placeholder="自動">
+    <label class="ck"><input type="checkbox" id="showGm" checked>線性圖疊 gm(右軸)</label>
+    <span>著色</span><span class="seg" id="colorBy"><button data-v="corner" class="on">依 corner / 條件</button><button data-v="curve">依曲線</button></span>
+    <span class="hint" id="calcInfo" style="margin-left:auto"></span>
+   </div>
+  </div>
+  <div class="card">
+   <h3>萃取結果<span class="sub" id="exSub"></span></h3>
+   <div class="tw" id="exTbl"></div>
+   <div class="note" style="margin-top:6px">Vt(cc):|Id| 達 Ic 時的 Vg(log 內插)。Vt(ELR):最大 gm 點切線外插再減 Vd/2,只在 |Vd| ≤ 0.2 V 時計算。SS:次臨界區最小擺幅。DIBL:同 corner / 溫度 / Vb 下,最低與最高 Vd 的 Vt(cc) 差 ÷ ΔVd。電流皆為汲極端電流(含接面、GIDL 與撞擊游離電流)。</div>
+  </div>
+  <div class="card">
+   <h3>元件結構<span class="sub">子電路展開後的元件</span></h3>
+   <div class="tree" id="tree"></div>
+  </div>
+  <details class="card fold" id="parCard" open>
+   <summary><h3>模型參數</h3><span class="hint" id="parSub"></span></summary>
+   <div class="cardhead" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+    <span class="seg" id="parMode"><button data-v="key" class="on">關鍵參數</button><button data-v="all">全部模型參數</button><button data-v="sub">子電路參數</button></span>
+    <input type="search" id="parSearch" placeholder="搜尋參數" style="height:29px;border:1px solid #cfd5df;border-radius:7px;padding:4px 8px;font:inherit;font-size:13px;width:180px">
+    <label class="ck"><input type="checkbox" id="parDiff">只看 corner 間不同的</label>
+    <span class="hint">黃底 = 與第一個 corner 不同</span>
+   </div>
+   <div class="tw" id="parTbl"></div>
+   <div class="note" style="margin-top:6px">「此 W/L 有效值」= 依 binning(P = P₀ + Pₗ/Leff + P_w/Weff + Pₚ/(Leff·Weff),binunit=1 時以 µm 計)與溫度換算後實際用在計算的值;「卡片值」= 模型卡上的原始值(運算式已代入 corner 參數)。</div>
+  </details>
+  <div class="card">
+   <h3>計算方式</h3>
+   <div class="note">
+    · 讀 HSPICE 格式:<code>.lib</code> 區段(corner 區段會再 <code>.lib</code> 呼叫 MOS 區段)、<code>.param</code>、<code>.subckt</code>、<code>.model</code>,運算式支援 + − × ÷ ^ **、abs / sqrt / exp / log / log10 / pow / max / min / tanh 等;<code>agauss()</code> 等統計函數取平均值(不做 Monte Carlo)。<br>
+    · 子電路會展開成實際元件:MOSFET(BSIM4 level 54)、隨偏壓變化的電阻 <code>R … 'V(…)'</code>、<code>E … vol=</code> 電壓源、JFET level 1;內部節點以牛頓法解 DC。二極體與電容不影響 Id,會略過並列在「元件結構」。<br>
+    · BSIM4 直流方程式依 BSIM4 參考原始碼(與 ngspice 相同)移植,含 binning、短通道 / DIBL / 口袋植入、遷移率退化、Rds、速度飽和、CLM / DIBL / SCBE 輸出電阻、源端速度限制、應力效應(LOD)、接面二極體與 TAT、GIDL / GISL、撞擊游離電流,以及 rdsMod=1 外部電阻。未計算:閘極穿隧電流(igcmod / igbmod)、WPE(SCA/SCB/SCC)、gidlmod=1、mobmod≠0。<br>
+    · 已用一份含 34 個元件(1.2 V / 3.3 V / HV,含漂移電阻、depletion、JFET 等子電路)的模型庫與 ngspice 42 逐點比對,各 corner 與溫度下幾乎完全一致;只有兩處是刻意依 HSPICE 慣例:模型沒寫 TNOM 時用 25 °C(ngspice 預設 27 °C),以及 LOD 應力對遷移率的修正會保留(ngspice 會被 MULU0 覆蓋掉)。
+   </div>
+  </div>
+ </div>
+</main>
+</div>
+<script>
+/* ===== SPICE model reader + BSIM4 (level 54) DC engine =====
+   Parser: HSPICE-style .lib / .param / .subckt / .model with expressions.
+   BSIM4 DC equations ported from the BSIM4 reference code (as in ngspice b4temp.c / b4ld.c).
+*/
+(function(root){
+'use strict';
+const LC=s=>String(s).toLowerCase();
+
+/* ---------------- numbers & expressions ---------------- */
+function spiceNum(tok){
+  const m=/^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)([a-z]*)$/i.exec(tok);
+  if(!m) return NaN;
+  let v=parseFloat(m[1]); const s=m[2].toLowerCase();
+  if(!s) return v;
+  if(s.startsWith('meg')) return v*1e6;
+  if(s.startsWith('mil')) return v*25.4e-6;
+  const f={t:1e12,g:1e9,k:1e3,m:1e-3,u:1e-6,n:1e-9,p:1e-12,f:1e-15,a:1e-18}[s[0]];
+  return f?v*f:v;
+}
+function lexExpr(src){
+  const t=[]; let i=0; const s=src;
+  while(i<s.length){
+    const c=s[i];
+    if(/\s/.test(c)){ i++; continue; }
+    const m=/^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[a-zA-Z]*/.exec(s.slice(i));
+    if(m && /[\d.]/.test(c)){ t.push({k:'n',v:spiceNum(m[0])}); i+=m[0].length; continue; }
+    const id=/^[A-Za-z_][A-Za-z0-9_.!#]*/.exec(s.slice(i));
+    if(id){ t.push({k:'id',v:id[0]}); i+=id[0].length; continue; }
+    const two=s.slice(i,i+2);
+    if(['**','<=','>=','==','!=','&&','||'].includes(two)){ t.push({k:'op',v:two}); i+=2; continue; }
+    if('+-*/^(),?:<>!'.includes(c)){ t.push({k:'op',v:c}); i++; continue; }
+    throw new Error('運算式無法解析的字元「'+c+'」:'+src);
+  }
+  return t;
+}
+function parseExpr(src){
+  const t=lexExpr(src); let p=0;
+  const peek=()=>t[p], next=()=>t[p++];
+  const isOp=v=>t[p]&&t[p].k==='op'&&t[p].v===v;
+  function expect(v){ if(!isOp(v)) throw new Error('運算式缺少「'+v+'」:'+src); p++; }
+  function ternary(){ const c=or(); if(isOp('?')){ p++; const a=ternary(); expect(':'); const b=ternary(); return {t:'?',c,a,b}; } return c; }
+  function or(){ let l=and(); while(isOp('||')){ p++; l={t:'b',o:'||',l,r:and()}; } return l; }
+  function and(){ let l=cmp(); while(isOp('&&')){ p++; l={t:'b',o:'&&',l,r:cmp()}; } return l; }
+  function cmp(){ let l=add(); while(t[p]&&t[p].k==='op'&&['<','>','<=','>=','==','!='].includes(t[p].v)){ const o=next().v; l={t:'b',o,l,r:add()}; } return l; }
+  function add(){ let l=mul(); while(isOp('+')||isOp('-')){ const o=next().v; l={t:'b',o,l,r:mul()}; } return l; }
+  function mul(){ let l=un(); while(isOp('*')||isOp('/')){ const o=next().v; l={t:'b',o,l,r:un()}; } return l; }
+  function un(){ if(isOp('-')){ p++; return {t:'neg',a:un()}; } if(isOp('+')){ p++; return un(); } if(isOp('!')){ p++; return {t:'not',a:un()}; } return pow(); }
+  function pow(){ const b=prim(); if(isOp('^')||isOp('**')){ p++; return {t:'b',o:'^',l:b,r:un()}; } return b; }
+  function prim(){
+    const k=next(); if(!k) throw new Error('運算式不完整:'+src);
+    if(k.k==='n') return {t:'n',v:k.v};
+    if(k.k==='op'&&k.v==='('){ const e=ternary(); expect(')'); return e; }
+    if(k.k==='id'){
+      if(isOp('(')){ p++; const args=[]; if(!isOp(')')){ do{ args.push(ternary()); if(isOp(',')){ p++; continue; } break; }while(true); } expect(')'); return {t:'f',n:LC(k.v),args}; }
+      return {t:'id',n:LC(k.v)};
+    }
+    throw new Error('運算式語法錯誤:'+src);
+  }
+  const e=ternary(); if(p<t.length) throw new Error('運算式多出內容:'+src); return e;
+}
+const FN={abs:Math.abs,sqrt:x=>Math.sqrt(x),exp:Math.exp,log:Math.log,ln:Math.log,log10:Math.log10,pow:(a,b)=>Math.pow(a,b),pwr:(a,b)=>Math.sign(a)*Math.pow(Math.abs(a),b),
+  max:(...a)=>Math.max(...a),min:(...a)=>Math.min(...a),tanh:Math.tanh,sinh:Math.sinh,cosh:Math.cosh,sin:Math.sin,cos:Math.cos,tan:Math.tan,atan:Math.atan,asin:Math.asin,acos:Math.acos,
+  sgn:Math.sign,sign:(a,b)=>b===undefined?Math.sign(a):Math.abs(a)*Math.sign(b),int:Math.trunc,floor:Math.floor,ceil:Math.ceil,db:x=>20*Math.log10(Math.abs(x)),
+  agauss:(m)=>m,gauss:(m)=>m,aunif:(m)=>m,unif:(m)=>m,limit:(m)=>m};
+/* compile AST -> closure.  ctx.name(n) -> number (constant), ctx.node(n) -> index into V array */
+function compile(ast,ctx){
+  switch(ast.t){
+    case 'n': { const v=ast.v; return ()=>v; }
+    case 'id': { const v=ctx.name(ast.n); return ()=>v; }
+    case 'neg': { const a=compile(ast.a,ctx); return V=>-a(V); }
+    case 'not': { const a=compile(ast.a,ctx); return V=>a(V)?0:1; }
+    case '?': { const c=compile(ast.c,ctx),a=compile(ast.a,ctx),b=compile(ast.b,ctx); return V=>c(V)?a(V):b(V); }
+    case 'b': { const l=compile(ast.l,ctx),r=compile(ast.r,ctx);
+      switch(ast.o){ case '+':return V=>l(V)+r(V); case '-':return V=>l(V)-r(V); case '*':return V=>l(V)*r(V); case '/':return V=>l(V)/r(V);
+        case '^':return V=>Math.pow(l(V),r(V)); case '<':return V=>+(l(V)<r(V)); case '>':return V=>+(l(V)>r(V)); case '<=':return V=>+(l(V)<=r(V));
+        case '>=':return V=>+(l(V)>=r(V)); case '==':return V=>+(l(V)===r(V)); case '!=':return V=>+(l(V)!==r(V)); case '&&':return V=>+(l(V)&&r(V)); case '||':return V=>+(l(V)||r(V)); } }
+    case 'f': {
+      if(ast.n==='v'){
+        if(!ctx.node) throw new Error('這裡不能用 V():參數式只能是常數');
+        const a=ctx.node(nodeName(ast.args[0])), b=ast.args[1]?ctx.node(nodeName(ast.args[1])):-1;
+        return b<0?(V=>V[a]):(V=>V[a]-V[b]);
+      }
+      if(ast.n==='i') return ()=>0;
+      const f=FN[ast.n]; if(!f) throw new Error('不支援的函數 '+ast.n+'()');
+      const as=ast.args.map(a=>compile(a,ctx));
+      if(as.length===1){ const a0=as[0]; return V=>f(a0(V)); }
+      if(as.length===2){ const a0=as[0],a1=as[1]; return V=>f(a0(V),a1(V)); }
+      return V=>f(...as.map(g=>g(V)));
+    }
+  }
+  throw new Error('bad ast');
+}
+function nodeName(a){ if(a.t==='id') return a.n; if(a.t==='n') return String(a.v); throw new Error('V() 內必須是節點名稱'); }
+function usesV(ast){ if(!ast||typeof ast!=='object') return false; if(ast.t==='f'&&(ast.n==='v'||ast.n==='i')) return true; return ['a','b','c','l','r'].some(k=>usesV(ast[k]))||(ast.args||[]).some(usesV); }
+
+/* ---------------- scopes ---------------- */
+class Scope{
+  constructor(parent,label){ this.parent=parent; this.defs=new Map(); this.cache=new Map(); this.busy=new Set(); this.label=label||''; this.missing=parent?parent.missing:new Set(); }
+  set(n,val){ n=LC(n); this.defs.set(n,val); this.cache.delete(n); }
+  has(n){ n=LC(n); return this.defs.has(n)||(this.parent&&this.parent.has(n)); }
+  get(n){
+    n=LC(n);
+    if(this.defs.has(n)){
+      if(this.cache.has(n)) return this.cache.get(n);
+      const d=this.defs.get(n);
+      if(typeof d==='number'){ this.cache.set(n,d); return d; }
+      if(this.busy.has(n)){ // self reference (e.g. Width='w', w='Width'): look outward
+        if(this.parent) return this.parent.get(n);
+        throw new Error('參數循環參照:'+n);
+      }
+      this.busy.add(n);
+      try{ const v=this.evalStr(d.src,d.scope||this); this.cache.set(n,v); return v; }
+      finally{ this.busy.delete(n); }
+    }
+    if(this.parent) return this.parent.get(n);
+    this.missing.add(n); return 0;
+  }
+  evalStr(src,sc){ sc=sc||this; const ast=parseExpr(src); return compile(ast,{name:x=>sc.get(x)})(); }
+}
+
+/* ---------------- netlist text ---------------- */
+function stripComment(line){
+  let q=false,out='';
+  for(let i=0;i<line.length;i++){
+    const c=line[i];
+    if(c==="'") q=!q;
+    if(!q&&c==='$') break;
+    if(!q&&c==='*'&&i>0&&/\s/.test(line[i-1])&&line[i+1]==='*') break; // "   *** note"
+    out+=c;
+  }
+  return out;
+}
+function statements(text){
+  const lines=text.replace(/\r/g,'').split('\n'); const st=[];
+  lines.forEach((raw,i)=>{
+    if(/^\s*\*/.test(raw)) return;
+    let l=stripComment(raw).replace(/\t/g,' ');
+    if(!l.trim()) return;
+    if(/^\s*\+/.test(l)){ if(st.length) st[st.length-1].text+=' '+l.replace(/^\s*\+/,''); return; }
+    st.push({line:i+1,text:l.trim()});
+  });
+  return st;
+}
+/* split into tokens: quoted '..' kept with quotes, {..} kept, parens kept attached, '=' separate */
+function tokens(s){
+  const t=[]; let i=0;
+  while(i<s.length){
+    const c=s[i];
+    if(/\s/.test(c)){ i++; continue; }
+    if(c==='='){ t.push('='); i++; continue; }
+    if(c==="'"){ const j=s.indexOf("'",i+1); t.push(s.slice(i,j<0?s.length:j+1)); i=j<0?s.length:j+1; continue; }
+    if(c==='{'){ const j=s.indexOf('}',i+1); t.push("'"+s.slice(i+1,j<0?s.length:j)+"'"); i=j<0?s.length:j+1; continue; }
+    if(c==='('||c===')'){ // bare parens (e.g. .model x d ( ... ))
+      if(c==='('&&t.length&&!/[=]$/.test(t[t.length-1])&&/^[A-Za-z_]\w*$/.test(t[t.length-1])&&false){}
+      let depth=0,j=i; if(c===')'){ i++; continue; }
+      // grouped expression like max(a, b) unquoted -> keep as token
+      j=i; depth=0; do{ if(s[j]==='(') depth++; else if(s[j]===')') depth--; j++; }while(j<s.length&&depth>0);
+      const inner=s.slice(i+1,j-1);
+      if(/=/.test(inner)){ i++; continue; } // ( k=v ... ) wrapper: skip the paren
+      t.push(s.slice(i,j)); i=j; continue;
+    }
+    let j=i, depth=0;
+    while(j<s.length){ const d=s[j]; if(d==='(') depth++; else if(d===')'){ if(depth===0) break; depth--; } else if(depth===0&&(/\s/.test(d)||d==='=')) break; j++; }
+    t.push(s.slice(i,j)); i=j;
+  }
+  // glue "name (args)" written with space? not needed
+  return t;
+}
+function splitPairs(tk){ // returns {pos:[...], kv:[[k,v],...]}
+  const pos=[], kv=[];
+  for(let i=0;i<tk.length;i++){
+    if(tk[i+1]==='='){ kv.push([tk[i], tk[i+2]===undefined?'0':tk[i+2]]); i+=2; }
+    else if(tk[i]!=='=') pos.push(tk[i]);
+  }
+  return {pos,kv};
+}
+const unq=v=>{ v=String(v); return v[0]==="'"?v.slice(1,v.endsWith("'")?-1:undefined):v; };
+
+/* ---------------- library parser ---------------- */
+function parseLibrary(text){
+  const st=statements(text);
+  const lib={libs:new Map(), top:{name:'(top)',params:[],calls:[],subckts:new Map(),models:new Map()}, descr:new Map(), warnings:[]};
+  // descriptions from header comments  e.g.  "*  1.  N12:   1.2V NMOS in P-Well"
+  { const ls=text.replace(/\r/g,'').split('\n'); let inList=false;
+    ls.forEach(l=>{ if(/model\s+list/i.test(l)) inList=true; if(!/^\s*\*/.test(l)&&l.trim()) inList=false;
+      const t=l.replace(/\t/g,'   '); let m=/^\*\s*\d+\.\s+([A-Za-z0-9_]+)\s*:\s*(.+?)\s*$/.exec(t);
+      if(!m&&inList) m=/^\*\s*\d+\.\s+([A-Za-z0-9_]+)\s{2,}(.+?)\s*$/.exec(t);
+      if(m&&(inList||!lib.descr.has(LC(m[1])))) { if(inList||!lib.descr.has(LC(m[1]))) lib.descr.set(LC(m[1]),m[2]); } }); }
+  let cur=lib.top, sub=null;
+  const newSec=name=>({name,params:[],calls:[],subckts:new Map(),models:new Map()});
+  let model=null;
+  for(const s of st){
+    const tk=tokens(s.text); if(!tk.length) continue;
+    const key=LC(tk[0]);
+    if(key!=='.model'&&key[0]!=='+') model=null;
+    if(key==='.lib'||key==='.include'||key==='.inc'){
+      if(key==='.lib'&&tk.length===2&&tk[1][0]!=="'"&&tk[1][0]!=='"'){ cur=newSec(tk[1]); lib.libs.set(LC(tk[1]),cur); continue; }
+      const secName=tk[tk.length-1]; if(tk.length>=3) (sub||cur).calls.push(LC(secName));
+      continue;
+    }
+    if(key==='.endl'){ cur=lib.top; continue; }
+    if(key==='.subckt'){
+      const {pos,kv}=splitPairs(tk.slice(1));
+      sub={name:pos[0],ports:pos.slice(1).map(LC),defaults:kv.map(([k,v])=>[LC(k),unq(v)]),params:[],elems:[],models:new Map(),line:s.line,sec:cur.name};
+      continue;
+    }
+    if(key==='.ends'){ if(sub){ cur.subckts.set(LC(sub.name),sub); } sub=null; continue; }
+    if(key==='.param'||key==='.params'){
+      const {kv}=splitPairs(tk.slice(1));
+      kv.forEach(([k,v])=>(sub||cur).params.push([LC(k),unq(v)]));
+      continue;
+    }
+    if(key==='.model'){
+      const name=tk[1], type=LC(tk[2]||'');
+      const {kv}=splitPairs(tk.slice(3));
+      model={name, type, params:kv.map(([k,v])=>[LC(k),unq(v)]), line:s.line};
+      (sub?sub.models:cur.models).set(LC(name),model);
+      continue;
+    }
+    if(key[0]==='.'){ continue; }
+    if(sub){ sub.elems.push({text:s.text,tk,line:s.line}); }
+  }
+  return lib;
+}
+/* assemble one configuration: a corner/top section + everything it calls */
+function buildConfig(lib,secName,temper){
+  const cfg={sections:[],subckts:new Map(),models:new Map(),scope:new Scope(null,'global'),temper};
+  cfg.scope.set('temper',temper); cfg.scope.set('temp',temper);
+  const seen=new Set();
+  const add=sec=>{
+    if(!sec||seen.has(sec.name)) return; seen.add(sec.name); cfg.sections.push(sec.name);
+    sec.params.forEach(([k,v])=>cfg.scope.set(k,{src:v}));
+    sec.subckts.forEach((v,k)=>cfg.subckts.set(k,v));
+    sec.models.forEach((v,k)=>cfg.models.set(k,v));
+    sec.calls.forEach(c=>add(lib.libs.get(c)));
+  };
+  add(lib.top);
+  if(secName) add(lib.libs.get(LC(secName)));
+  cfg.scope.set('temper',temper); cfg.scope.set('temp',temper);
+  return cfg;
+}
+/* which corner sections reach each library section */
+function cornerMap(lib){
+  const reach=new Map();
+  const walk=(sec,acc,seen)=>{ sec.calls.forEach(c=>{ if(seen.has(c)) return; seen.add(c); acc.add(c); const s=lib.libs.get(c); if(s) walk(s,acc,seen); }); };
+  lib.libs.forEach((sec,k)=>{ const acc=new Set(); walk(sec,acc,new Set()); reach.set(k,acc); });
+  return reach;
+}
+
+/* ---------------- device listing ---------------- */
+function listDevices(lib){
+  const reach=cornerMap(lib), out=[];
+  lib.libs.forEach((sec,secKey)=>{
+    sec.subckts.forEach((sc,k)=>{
+      // contains a MOS somewhere?
+      const hasM=deepHasMos(lib,sec,sc,new Set());
+      if(!hasM) return;
+      const corners=[]; lib.libs.forEach((s2,k2)=>{ if(reach.get(k2).has(secKey)&&s2.subckts.size===0) corners.push(s2.name); });
+      out.push({name:sc.name,key:k,sec:sec.name,ports:sc.ports,corners,mis:/_mis$/i.test(sc.name),descr:lib.descr.get(k)||''});
+    });
+  });
+  return out;
+}
+function deepHasMos(lib,sec,sc,seen){
+  if(seen.has(sc.name)) return false; seen.add(sc.name);
+  for(const e of sc.elems){ const c=LC(e.tk[0][0]); if(c==='m') return true; if(c==='x'){ const nm=LC(findSubName(e.tk)); const s2=sec.subckts.get(nm); if(s2&&deepHasMos(lib,sec,s2,seen)) return true; } }
+  return false;
+}
+function findSubName(tk){ // X line: last positional token before first k=v
+  let last=null; for(let i=1;i<tk.length;i++){ if(tk[i+1]==='=') break; if(tk[i]!=='=') last=tk[i]; } return last;
+}
+
+/* ---------------- flatten a device ---------------- */
+function flatten(cfg,devName,termNodes,instVals){
+  const sc=cfg.subckts.get(LC(devName)); if(!sc) throw new Error('找不到元件 '+devName);
+  const circ={nodes:new Map(), elems:[], notes:[], params:[]};
+  const nodeIdx=n=>{ n=LC(n); if(n==='0'||n==='gnd') n='0'; if(!circ.nodes.has(n)) circ.nodes.set(n,circ.nodes.size); return circ.nodes.get(n); };
+  nodeIdx('0'); termNodes.forEach(n=>nodeIdx(n));
+  const inst=(def,nodeMap,vals,parentScope,prefix,depth)=>{
+    if(depth>20) throw new Error('子電路層數過深');
+    const S=new Scope(parentScope,prefix||def.name);
+    def.defaults.forEach(([k,v])=>S.set(k,{src:v}));
+    def.params.forEach(([k,v])=>S.set(k,{src:v}));
+    Object.entries(vals).forEach(([k,v])=>S.set(k,v));
+    if(depth===0){ circ.scope=S; circ.paramOrder=[...def.params.map(x=>x[0]),...def.defaults.map(x=>x[0])]; }
+    const mapNode=n=>{ n=LC(n); if(n==='0'||n==='gnd') return 0; if(nodeMap.has(n)) return nodeMap.get(n); return nodeIdx((prefix?prefix+'.':'')+n); };
+    for(const e of def.elems){
+      const tk=e.tk, nm=tk[0], c=LC(nm[0]);
+      if(c==='x'){
+        const sn=findSubName(tk); const d2=cfg.subckts.get(LC(sn)); if(!d2) throw new Error('找不到子電路 '+sn+'(第 '+e.line+' 行)');
+        const {pos,kv}=splitPairs(tk.slice(1)); const nn=pos.slice(0,pos.indexOf(sn));
+        const nm2=new Map(); d2.ports.forEach((p,i)=>nm2.set(p,mapNode(nn[i])));
+        const v2={}; kv.forEach(([k,v])=>{ v2[LC(k)]=S.evalStr(unq(v)); });
+        inst(d2,nm2,v2,S,(prefix?prefix+'.':'')+LC(nm),depth+1);
+      } else if(c==='m'){
+        const {pos,kv}=splitPairs(tk.slice(1));
+        const nodes=pos.slice(0,4).map(mapNode), mname=pos[4];
+        const ip={}; kv.forEach(([k,v])=>{ ip[LC(k)]=S.evalStr(unq(v)); });
+        const md=findModel(cfg,def,mname,ip);
+        const mp=evalModel(md.model,S);
+        circ.elems.push({kind:'M',name:(prefix?prefix+'.':'')+nm,nodes,model:md.model.name,mtype:md.model.type,mp,ip,binNote:md.note});
+      } else if(c==='r'){
+        const {pos,kv}=splitPairs(tk.slice(1));
+        const nodes=pos.slice(0,2).map(mapNode);
+        let vs=pos[2]; const rk=kv.find(([k])=>LC(k)==='r'||LC(k)==='resistance'); if(rk) vs=rk[1];
+        const ast=parseExpr(unq(vs)); const fn=compile(ast,{name:x=>S.get(x),node:x=>mapNode(x)});
+        circ.elems.push({kind:'R',name:(prefix?prefix+'.':'')+nm,nodes,rf:fn,dyn:usesV(ast),src:unq(vs)});
+      } else if(c==='e'){
+        const {pos,kv}=splitPairs(tk.slice(1));
+        const nodes=pos.slice(0,2).map(mapNode);
+        const vk=kv.find(([k])=>/^vol$|^v$/i.test(k));
+        if(!vk){ circ.notes.push(nm+':只支援 E… vol=\'式子\' 形式,已略過'); continue; }
+        const ast=parseExpr(unq(vk[1]));
+        circ.elems.push({kind:'E',name:(prefix?prefix+'.':'')+nm,nodes,ef:compile(ast,{name:x=>S.get(x),node:x=>mapNode(x)}),src:unq(vk[1])});
+      } else if(c==='j'){
+        const {pos,kv}=splitPairs(tk.slice(1));
+        const nodes=pos.slice(0,3).map(mapNode); const ip={}; kv.forEach(([k,v])=>{ ip[LC(k)]=S.evalStr(unq(v)); });
+        const md=findModel(cfg,def,pos[3],ip); const mp=evalModel(md.model,S);
+        circ.elems.push({kind:'J',name:(prefix?prefix+'.':'')+nm,nodes,mp,ip,mtype:md.model.type,model:md.model.name});
+      } else if(c==='d'||c==='c'){
+        circ.notes.push((prefix?prefix+'.':'')+nm+'('+(c==='d'?'二極體':'電容')+',接 '+tk.slice(1,3).join('/')+')不影響 Id,已略過');
+      } else {
+        circ.notes.push(nm+':不支援的元件,已略過');
+      }
+    }
+  };
+  const nm0=new Map(); sc.ports.forEach((p,i)=>nm0.set(p,nodeIdx(termNodes[i]||'0')));
+  inst(sc,nm0,instVals,cfg.scope,'',0);
+  return circ;
+}
+function findModel(cfg,def,name,ip){
+  const key=LC(name);
+  const pool=[]; const scan=m=>m.forEach((v,k)=>{ if(k===key||k.startsWith(key+'.')) pool.push(v); });
+  scan(def.models); if(!pool.length) scan(cfg.models);
+  if(!pool.length) throw new Error('找不到模型 '+name);
+  if(pool.length===1) return {model:pool[0]};
+  const L=ip.l||0, W=(ip.w||0)/(ip.nf||1);
+  const S=new Scope(null); // range numbers are plain numbers mostly
+  for(const m of pool){ const g=k=>{ const p=m.params.find(x=>x[0]===k); return p?spiceNum(p[1]):NaN; };
+    const lmin=g('lmin'),lmax=g('lmax'),wmin=g('wmin'),wmax=g('wmax');
+    if((isNaN(lmin)||L>=lmin)&&(isNaN(lmax)||L<lmax)&&(isNaN(wmin)||W>=wmin)&&(isNaN(wmax)||W<wmax)) return {model:m};
+  }
+  return {model:pool[0],note:'W/L 不在任何 bin 範圍內,使用 '+pool[0].name};
+}
+function evalModel(model,S){
+  const mp={__type:model.type};
+  model.params.forEach(([k,v])=>{ let x=spiceNum(v); if(isNaN(x)) x=S.evalStr(v); mp[k]=x; });
+  return mp;
+}
+
+/* ================= BSIM4 ================= */
+const KboQ=8.617087e-5, EPS0=8.85418e-12, EPSSI=1.03594e-10, Q=1.60219e-19, MAX_EXP=5.834617425e14, MIN_EXP=1.713908431e-15, EXP_TH=34.0, DELTA=1e-9, MM=3;
+const BIN=['vth0','k1','k2','k3','k3b','w0','lpe0','lpeb','dvtp0','dvtp1','dvtp2','dvtp3','dvtp4','dvtp5','dvt0','dvt1','dvt2','dvt0w','dvt1w','dvt2w',
+ 'u0','ua','ub','uc','ud','up','lp','eu','vsat','a0','ags','b0','b1','keta','a1','a2','rdsw','rdw','rsw','prwg','prwb','wr','voff','minv','nfactor',
+ 'eta0','etab','dsub','cit','cdsc','cdscb','cdscd','pclm','pdiblc1','pdiblc2','pdiblcb','drout','pscbe1','pscbe2','pvag','delta','fprout','pdits','pditsd',
+ 'alpha0','alpha1','beta0','xj','ndep','nsd','phin','ngate','vfb','gamma1','gamma2','vbx','vbm','xt','nsub','kt1','kt1l','kt2','ute','ua1','ub1','uc1','ud1','at','prt',
+ 'tvoff','tnfactor','teta0','agidl','bgidl','cgidl','egidl','agisl','bgisl','cgisl','egisl','ucs','ucste','xn','lc','vtl','lambda'];
+const DEF={toxe:3e-9,epsrox:3.9,dtox:0,ndep:1.7e17,nsd:1e20,ngate:0,phin:0,xj:1.5e-7,nsub:6e16,xt:1.55e-7,vbm:-3,vbx:0,k3:80,k3b:0,w0:2.5e-6,lpe0:1.74e-7,lpeb:0,
+ dvtp0:0,dvtp1:0,dvtp2:0,dvtp3:0,dvtp4:0,dvtp5:0,dvt0:2.2,dvt1:0.53,dvt2:-0.032,dvt0w:0,dvt1w:5.3e6,dvt2w:-0.032,ub:1e-19,ud:0,up:0,lp:1e-8,vsat:8e4,a0:1,ags:0,b0:0,b1:0,keta:-0.047,
+ a1:0,a2:1,rdsw:200,rdswmin:0,rdw:100,rdwmin:0,rsw:100,rswmin:0,prwg:1,prwb:0,wr:1,voff:-0.08,voffl:0,minv:0,nfactor:1,eta0:0.08,etab:-0.07,cit:0,cdsc:2.4e-4,cdscb:0,cdscd:0,pclm:1.3,
+ pdiblc1:0.39,pdiblc2:0.0086,pdiblcb:0,drout:0.56,pscbe1:4.24e8,pscbe2:1e-5,pvag:0,delta:0.01,fprout:0,pdits:0,pditsd:0,pditsl:0,alpha0:0,alpha1:0,beta0:0,lambda:0,vtl:2e5,lc:5e-9,xn:3,
+ kt1:-0.11,kt1l:0,kt2:0.022,ute:-1.5,ua1:1e-9,ub1:-1e-18,ud1:0,at:3.3e4,prt:0,tvoff:0,tnfactor:0,teta0:0,saref:1e-6,sbref:1e-6,wlod:0,ku0:0,kvsat:0,kvth0:0,tku0:0,
+ llodku0:0,wlodku0:0,llodvth:0,wlodvth:0,lku0:0,wku0:0,pku0:0,lkvth0:0,wkvth0:0,pkvth0:0,stk2:0,lodk2:1,steta0:0,lodeta0:1,ados:1,bdos:1,
+ lint:0,ll:0,lw:0,lwl:0,lln:1,lwn:1,wint:0,wl:0,ww:0,wwl:0,wln:1,wwn:1,wlc:0,wwc:0,wwlc:0,dwj:0,dwc:0,xl:0,xw:0,binunit:1,tnom:25,paramchk:1,
+ jss:1e-4,jsws:0,jswgs:0,njs:1,xtis:3,bvs:10,xjbvs:1,ijthsrev:0.1,ijthsfwd:0.1,jtss:0,jtssws:0,jtsswgs:0,njts:20,njtssw:20,njtsswg:20,xtss:0.02,xtssws:0.02,xtsswgs:0.02,
+ vtss:10,vtssws:10,vtsswgs:10,tnjts:0,tnjtssw:0,tnjtsswg:0,jtweff:0,agidl:0,bgidl:2.3e9,cgidl:0.5,egidl:0.8,rdsmod:0,mobmod:0,diomod:1,tempmod:0,mtrlmod:0,gidlmod:0,igcmod:0,igbmod:0,
+ eu:1.67,ucs:1.67,ucste:-4.775e-3};
+function bsim4Setup(mp0,ip,tempC){
+  const mp=Object.assign({},mp0);
+  // unit conversions done by the BSIM4 parameter reader (m^-3 -> cm^-3)
+  if(mp.ndep>1e20) mp.ndep*=1e-6; if(mp.nsd>1.000001e24) mp.nsd*=1e-6; if(mp.ngate>1.000001e24) mp.ngate*=1e-6;
+  ['l','w','p'].forEach(x=>{ if(mp[x+'ndep']>1e20) mp[x+'ndep']*=1e-6; if(mp[x+'nsd']>1e23) mp[x+'nsd']*=1e-6; if(mp[x+'ngate']>1e23) mp[x+'ngate']*=1e-6; });
+  const type=mp.__type==='pmos'?-1:1;
+  const has=k=>mp[k]!==undefined;
+  const md=k=>has(k)?mp[k]:DEF[k];
+  const warn=[];
+  if(md('mobmod')!==0) warn.push('mobmod='+md('mobmod')+' 以 mobmod=0 計算');
+  if(md('tempmod')!==0) warn.push('tempmod='+md('tempmod')+' 以 tempmod=0 計算');
+  if(md('mtrlmod')!==0) warn.push('mtrlmod≠0 未支援');
+  if(md('gidlmod')!==0) warn.push('gidlmod=1 未支援(GIDL 略過)');
+  if(md('igcmod')||md('igbmod')) warn.push('閘極穿隧電流未計算');
+  const Tnom=md('tnom')+273.15, Temp=tempC+273.15;
+  const epsrox=md('epsrox'), toxe=md('toxe'), toxp=has('toxp')?mp.toxp:toxe-md('dtox'), toxm=has('toxm')?mp.toxm:toxe;
+  const epssub=EPSSI, coxe=epsrox*EPS0/toxe, coxp=epsrox*EPS0/toxp, factor1=Math.sqrt(epssub/(epsrox*EPS0)*toxe);
+  const Vtm0=KboQ*Tnom, Eg0=1.16-7.02e-4*Tnom*Tnom/(Tnom+1108), ni=1.45e10*(Tnom/300.15)*Math.sqrt(Tnom/300.15)*Math.exp(21.5565981-Eg0/(2*Vtm0));
+  const Vtm=KboQ*Temp, Eg=1.16-7.02e-4*Temp*Temp/(Temp+1108), TRatio=Temp/Tnom, delTemp=Temp-Tnom;
+  const L=ip.l, W=ip.w, nf=ip.nf||1, mult=ip.m===undefined?1:ip.m;
+  const Lnew=L+md('xl'), Wnew=W/nf+md('xw');
+  let T0=Math.pow(Lnew,md('lln')), T1=Math.pow(Wnew,md('lwn'));
+  const dl=md('lint')+md('ll')/T0+md('lw')/T1+md('lwl')/(T0*T1);
+  let T2=Math.pow(Lnew,md('wln')), T3=Math.pow(Wnew,md('wwn'));
+  const dw=md('wint')+md('wl')/T2+md('ww')/T3+md('wwl')/(T2*T3);
+  const tmp2w=md('wlc')/T2+md('wwc')/T3+md('wwlc')/(T2*T3);
+  const dwj=md('dwj')+tmp2w;
+  const leff=Lnew-2*dl, weff=Wnew-2*dw, weffCJ=Wnew-2*dwj;
+  if(!(leff>0)) throw new Error('Leff ≤ 0(L 太小)');
+  if(!(weff>0)) throw new Error('Weff ≤ 0(W 太小)');
+  const bu=md('binunit')===1;
+  const iL=bu?1e-6/leff:1/leff, iW=bu?1e-6/weff:1/weff, iLW=bu?1e-12/(leff*weff):1/(leff*weff);
+  const P={};
+  BIN.forEach(k=>{ const b=has(k)?mp[k]:DEF[k]; const l=mp['l'+k]||0, w=mp['w'+k]||0, p=mp['p'+k]||0;
+    if(b===undefined&&!l&&!w&&!p) return; P[k]=(b||0)+l*iL+w*iW+p*iLW; });
+  const given=k=>has(k)||has('l'+k)||has('w'+k)||has('p'+k);
+  if(P.u0===undefined) P.u0=type>0?0.067:0.025;
+  if(P.ua===undefined) P.ua=1e-9; if(P.uc===undefined) P.uc=-0.0465e-9; if(P.uc1===undefined) P.uc1=-0.056e-9;
+  if(P.dsub===undefined||!given('dsub')) P.dsub=P.drout;
+  if(P.agisl===undefined||!given('agisl')){ P.agisl=P.agidl; P.bgisl=given('bgisl')?P.bgisl:P.bgidl; P.cgisl=given('cgisl')?P.cgisl:P.cgidl; P.egisl=given('egisl')?P.egisl:P.egidl; }
+  // temperature
+  const Tr1=TRatio-1;
+  P.ua+=P.ua1*Tr1; P.ub+=P.ub1*Tr1; P.uc+=P.uc1*Tr1; P.ud+=P.ud1*Tr1;
+  let vsattemp=P.vsat-P.at*Tr1;
+  const T10=P.prt*Tr1, PowWeffWr=Math.pow(weffCJ*1e6,P.wr)*nf;
+  let rds0=(P.rdsw+T10)*nf/PowWeffWr, rdswmin=(md('rdswmin')+T10)*nf/PowWeffWr;
+  if(md('paramchk')!==0){ // clamps done by BSIM4 parameter check
+    if(P.a2<0.01) P.a2=0.01; else if(P.a2>1){ P.a2=1; P.a1=0; }
+    if(P.prwg<0) P.prwg=0;
+    if(P.rdsw<0){ P.rdsw=0; rds0=0; } if(rds0<0) rds0=0; if(rdswmin<0) rdswmin=0;
+  }
+  const rd0=Math.max(P.rdw+T10,0)/PowWeffWr, rdwminP=Math.max(md('rdwmin')+T10,0)/PowWeffWr;
+  const rs0=Math.max(P.rsw+T10,0)/PowWeffWr, rswminP=Math.max(md('rswmin')+T10,0)/PowWeffWr;
+  if(P.u0>1) P.u0/=1e4;
+  let u0temp=P.u0*(1-P.up*Math.exp(-leff/P.lp))*Math.pow(TRatio,P.ute);
+  P.voff=P.voff*(1+P.tvoff*delTemp); P.nfactor+=P.tnfactor*delTemp/Tnom; P.eta0+=P.teta0*delTemp/Tnom;
+  let tfactor=1; const vtlGiven=has('vtl')&&mp.vtl>0;
+  if(vtlGiven){ const lc=Math.max(P.lc,0); const t=leff/(P.xn*leff+lc); tfactor=(1-t)/(1+t); }
+  let ndep=P.ndep; if(!given('ndep')&&given('gamma1')){ const t=P.gamma1*coxe; ndep=3.01248e22*t*t; }
+  const phi=Vtm0*Math.log(ndep/ni)+P.phin+0.4, sqrtPhi=Math.sqrt(phi);
+  const Xdep0=Math.sqrt(2*epssub/(Q*ndep*1e6))*sqrtPhi;
+  const litl=Math.sqrt(3*3.9/epsrox*P.xj*toxe);
+  const vbi=Vtm0*Math.log(P.nsd*ndep/(ni*ni));
+  const vfbsd=P.ngate>0?Vtm0*Math.log(P.ngate/P.nsd):0;
+  const cdep0=Math.sqrt(Q*epssub*ndep*1e6/2/phi);
+  const mstar=0.5+Math.atan(P.minv)/Math.PI, voffcbn=P.voff+md('voffl')/leff;
+  let k1=P.k1,k2=P.k2;
+  if(given('k1')||given('k2')){ if(!given('k1')) k1=0.53; if(!given('k2')) k2=-0.0186; }
+  else{
+    let vbx=given('vbx')?P.vbx:phi-7.7348e-4*ndep*P.xt*P.xt; if(vbx>0) vbx=-vbx; let vbm=P.vbm; if(vbm>0) vbm=-vbm;
+    const g1=given('gamma1')?P.gamma1:5.753e-12*Math.sqrt(ndep)/coxe, g2=given('gamma2')?P.gamma2:5.753e-12*Math.sqrt(P.nsub)/coxe;
+    const a=g1-g2, b=Math.sqrt(phi-vbx)-sqrtPhi, c=Math.sqrt(phi*(phi-vbm))-phi;
+    k2=a*b/(2*c+vbm); k1=g2-2*k2*Math.sqrt(phi-vbm);
+  }
+  let vfb=P.vfb, vth0=P.vth0;
+  if(!given('vfb')){ vfb=given('vth0')?type*P.vth0-phi-k1*sqrtPhi:-1; }
+  if(!given('vth0')) vth0=type*(vfb+phi+k1*sqrtPhi);
+  const k1ox=k1*toxe/toxm;
+  const thf=x=>{ if(x<EXP_TH){ const e=Math.exp(x), d=e-1; return e/(d*d+2*e*MIN_EXP); } return 1/(MAX_EXP-2); };
+  const tmpx=Math.sqrt(epssub/(epsrox*EPS0)*toxe*Xdep0);
+  const theta0vb0=thf(P.dsub*leff/tmpx), thetaRout=P.pdiblc1*thf(P.drout*leff/tmpx)+P.pdiblc2;
+  const dvtp2factor=P.dvtp5+P.dvtp2*Math.exp(-P.dvtp3*Math.log(leff));
+  // stress (LOD)
+  const Ldrn=L; const wlod=Math.max(md('wlod'),0);
+  T0=Math.pow(Lnew,md('llodku0')); let Wt=Wnew+wlod; T1=Math.pow(Wt,md('wlodku0'));
+  const ku0f=1+md('lku0')/T0+md('wku0')/T1+md('pku0')/(T0*T1);
+  T0=Math.pow(Lnew,md('llodvth')); T1=Math.pow(Wt,md('wlodvth'));
+  let kvth0f=1+md('lkvth0')/T0+md('wkvth0')/T1+md('pkvth0')/(T0*T1); kvth0f=Math.sqrt(kvth0f*kvth0f+DELTA);
+  const ku0temp=ku0f*(1+md('tku0')*Tr1)+DELTA;
+  const invOdRef=1/(md('saref')+0.5*Ldrn)+1/(md('sbref')+0.5*Ldrn), rhoRef=md('ku0')/ku0temp*invOdRef;
+  let eta0=P.eta0;
+  const sa=ip.sa||0, sb=ip.sb||0, sd=ip.sd||0;
+  if(sa>0&&sb>0&&(nf===1||(nf>1&&sd>0))){
+    let isa=0,isb=0; const kvsat=Math.max(-1,Math.min(1,md('kvsat')));
+    for(let i=0;i<nf;i++){ isa+=1/nf/(sa+0.5*Ldrn+i*(sd+Ldrn)); isb+=1/nf/(sb+0.5*Ldrn+i*(sd+Ldrn)); }
+    const iod=isa+isb, rho=md('ku0')/ku0temp*iod;
+    u0temp*=(1+rho)/(1+rhoRef); vsattemp*=(1+kvsat*rho)/(1+kvsat*rhoRef);
+    const od=iod-invOdRef;
+    vth0+=md('kvth0')/kvth0f*od; k2+=md('stk2')/Math.pow(kvth0f,md('lodk2'))*od; eta0+=md('steta0')/Math.pow(kvth0f,md('lodeta0'))*od;
+  }
+  const delvto=ip.delvto||0; vth0+=delvto; vfb=vfb+type*delvto;
+  u0temp*=(ip.mulu0===undefined?1:ip.mulu0);
+  T3=type*vth0-vfb-phi;
+  const vtfbphi1=Math.max(type>0?2*T3:2.5*T3,0), vtfbphi2=Math.max(4*T3,0);
+  let vbsc=-30; if(k2<0){ const t=0.5*k1/k2; vbsc=0.9*(phi-t*t); if(vbsc>-3) vbsc=-3; else if(vbsc<-30) vbsc=-30; }
+  if(vbsc>P.vbm) vbsc=P.vbm;
+  const k2ox=k2*toxe/toxm;
+  // junction
+  const Nj=md('njs'), Njd=has('njd')?mp.njd:Nj;
+  const jsd=has('jsd')?mp.jsd:md('jss'), jswd=has('jswd')?mp.jswd:md('jsws'), jswgd=has('jswgd')?mp.jswgd:md('jswgs');
+  const xtid=has('xtid')?mp.xtid:md('xtis');
+  const jt=(js,n,xti)=>{ if(Temp===Tnom) return js; const t0=Eg0/Vtm0-Eg/Vtm, t1=Math.log(Temp/Tnom); return js*Math.exp((t0+xti*t1)/n); };
+  const AS=ip.as||0, AD=ip.ad||0, PS=ip.ps||0, PD=ip.pd||0;
+  const permod=has('permod')?mp.permod:1;
+  const Pseff=Math.max(permod?PS-weffCJ*nf:PS,0), Pdeff=Math.max(permod?PD-weffCJ*nf:PD,0);
+  const satS=(AS>0||Pseff>0)?AS*jt(md('jss'),Nj,md('xtis'))+Pseff*jt(md('jsws'),Nj,md('xtis'))+weffCJ*nf*jt(md('jswgs'),Nj,md('xtis')):0;
+  const satD=(AD>0||Pdeff>0)?AD*jt(jsd,Njd,xtid)+Pdeff*jt(jswd,Njd,xtid)+weffCJ*nf*jt(jswgd,Njd,xtid):0;
+  const mkJ=(Isat,N,bv,xjbv,ijrev,ijfwd)=>{
+    const Nvt=Vtm*N, o={Isat,Nvt,bv,xjbv,dio:md('diomod')};
+    if(Isat<=0) return o;
+    let tmp; o.XExpBV=(bv/Nvt>EXP_TH)?xjbv*MIN_EXP:xjbv*Math.exp(-bv/Nvt);
+    if(o.dio===1){ o.XExpBV=0; }
+    const Tc=o.dio===2?o.XExpBV:0, Tb=1+ijfwd/Isat-Tc; o.vjmFwd=Nvt*Math.log(0.5*(Tb+Math.sqrt(Tb*Tb+4*Tc)));
+    const e=Math.exp(o.vjmFwd/Nvt);
+    if(o.dio===2){ o.IVjmFwd=Isat*(e-o.XExpBV/e+o.XExpBV-1); o.slpFwd=Isat*(e+o.XExpBV/e)/Nvt;
+      let t2=ijrev/Isat; if(t2<1) t2=10; o.vjmRev=-bv-Nvt*Math.log((t2-1)/xjbv); const t1=xjbv*Math.exp(-(bv+o.vjmRev)/Nvt); o.IVjmRev=Isat*(1+t1); o.slpRev=-Isat*t1/Nvt; }
+    else { o.IVjmFwd=Isat*e; }
+    return o;
+  };
+  const bvd=has('bvd')?mp.bvd:md('bvs'), xjbvd=has('xjbvd')?mp.xjbvd:md('xjbvs');
+  const JS=mkJ(satS,Nj,md('bvs'),md('xjbvs'),md('ijthsrev'),md('ijthsfwd'));
+  const JD=mkJ(satD,Njd,bvd,xjbvd,has('ijthdrev')?mp.ijthdrev:md('ijthsrev'),has('ijthdfwd')?mp.ijthdfwd:md('ijthsfwd'));
+  // trap assisted tunneling
+  const T7t=Eg0/Vtm*Tr1;
+  const jtssV=md('jtss'), jtsdV=has('jtsd')?mp.jtsd:jtssV;
+  const xtss=md('xtss'), xtsd=has('xtsd')?mp.xtsd:xtss;
+  const njts=md('njts'), njtsd=has('njtsd')?mp.njtsd:njts;
+  const tat={S:{I:Math.exp(xtss*T7t)*AS*jtssV, vt:md('vtss'), N:Vtm0*njts*(1+md('tnjts')*Tr1)},
+             D:{I:Math.exp(xtsd*T7t)*AD*jtsdV, vt:has('vtsd')?mp.vtsd:md('vtss'), N:Vtm0*njtsd*(1+(has('tnjtsd')?mp.tnjtsd:md('tnjts'))*Tr1)}};
+  return {type,warn,P,k1,k1ox,k2,k2ox,vth0,vfb,eta0,u0temp,vsattemp,tfactor,vtlGiven,lambdaGiven:has('lambda')&&mp.lambda>0,
+    phi,sqrtPhi,Xdep0,litl,vbi,cdep0,mstar,voffcbn,theta0vb0,thetaRout,dvtp2factor,vbsc,vtfbphi1,vtfbphi2,vfbsd,
+    toxe,toxp,coxe,coxp,epssub,factor1,Vtm,Vtm0,TRatio,leff,weff,weffCJ,rds0,rdswmin,rd0,rdwminP,rs0,rswminP,rdsmod:md('rdsmod'),
+    nf,mult,JS,JD,tat,ndep,pditsl:md('pditsl'),Tr1,mp,ados:md('ados'),bdos:md('bdos')};
+}
+/* core intrinsic currents (type frame).  returns currents into nodes d,g,s,b of the intrinsic device */
+function bsim4Eval(D,vd,vg,vs,vb){
+  const P=D.P, type=D.type;
+  const vds=type*(vd-vs), vgs=type*(vg-vs), vbs=type*(vb-vs), vgd=vgs-vds, vbd=vbs-vds;
+  let mode,Vds,Vgs,Vbs;
+  if(vds>=0){ mode=1; Vds=vds; Vgs=vgs; Vbs=vbs; } else { mode=-1; Vds=-vds; Vgs=vgd; Vbs=vbd; }
+  let T0,T1,T2,T3,T4,T5,T6,T7,T8,T9,T10;
+  T0=Vbs-D.vbsc-0.001; T1=Math.sqrt(T0*T0-0.004*D.vbsc);
+  let Vbseff=T0>=0?D.vbsc+0.5*(T0+T1):D.vbsc*(1-0.002/(T1-T0));
+  T9=0.95*D.phi; T0=T9-Vbseff-0.001; T1=Math.sqrt(T0*T0+0.004*T9); Vbseff=T9-0.5*(T0+T1);
+  const Phis=D.phi-Vbseff, sqrtPhis=Math.sqrt(Phis), Xdep=D.Xdep0*sqrtPhis/D.sqrtPhi;
+  const Leff=D.leff, Vtm=D.Vtm;
+  T3=Math.sqrt(Xdep); const V0=D.vbi-D.phi;
+  T0=P.dvt2*Vbseff; T1=T0>=-0.5?1+T0:(1+3*T0)/(3+8*T0);
+  const lt1=D.factor1*T3*T1;
+  T0=P.dvt2w*Vbseff; T1=T0>=-0.5?1+T0:(1+3*T0)/(3+8*T0);
+  const ltw=D.factor1*T3*T1;
+  const thf=x=>{ if(x<EXP_TH){ const e=Math.exp(x), d=e-1; return e/(d*d+2*e*MIN_EXP); } return 1/(MAX_EXP-2); };
+  const Theta0=thf(P.dvt1*Leff/lt1);
+  const Delt_vth=P.dvt0*Theta0*V0;
+  T5=thf(P.dvt1w*D.weff*Leff/ltw); T2=P.dvt0w*T5*V0;
+  const TempRatio=D.TRatio-1;
+  T0=Math.sqrt(1+P.lpe0/Leff);
+  T1=D.k1ox*(T0-1)*D.sqrtPhi+(P.kt1+P.kt1l/Leff+P.kt2*Vbseff)*TempRatio;
+  const Vth_NarrowW=D.toxe*D.phi/(D.weff+P.w0);
+  T3=D.eta0+P.etab*Vbseff; if(T3<1e-4){ T9=1/(3-2e4*T3); T3=(2e-4-T3)*T9; }
+  const DIBL_Sft=T3*D.theta0vb0*Vds;
+  const Lpe_Vb=Math.sqrt(1+P.lpeb/Leff);
+  let Vth=D.type*D.vth0+(D.k1ox*sqrtPhis-D.k1*D.sqrtPhi)*Lpe_Vb-D.k2ox*Vbseff-Delt_vth-T2+(P.k3+P.k3b*Vbseff)*Vth_NarrowW+T1-DIBL_Sft;
+  const tmp1=D.epssub/Xdep, tmp2=P.nfactor*tmp1, tmp3=P.cdsc+P.cdscb*Vbseff+P.cdscd*Vds;
+  const tmp4=(tmp2+tmp3*Theta0+P.cit)/D.coxe;
+  const n=tmp4>=-0.5?1+tmp4:(1+3*tmp4)/(3+8*tmp4);
+  if(P.dvtp0>0){ T0=-P.dvtp1*Vds; T2=T0<-EXP_TH?MIN_EXP:Math.exp(T0); T3=Leff+P.dvtp0*(1+T2); T4=Vtm*Math.log(Leff/T3); Vth-=n*T4; }
+  if(P.dvtp4!==0&&D.dvtp2factor!==0){ T1=2*P.dvtp4*Vds; T0=Math.exp(Math.min(T1,EXP_TH)); Vth-=D.dvtp2factor*(T0-1)/(T0+1); }
+  // poly depletion
+  const pd=(vgsx)=>{ const phi=D.vfb+D.phi, ng=P.ngate;
+    if(ng>1e18&&ng<1e25&&vgsx>phi){ const a=1e6*Q*EPSSI*ng/(D.coxe*D.coxe), b=vgsx-phi, c=Math.sqrt(1+2*b/a), d=2*b/(c+1), e=0.5*d*d/a, f=1.12-e-0.05, g=Math.sqrt(f*f+0.224); return vgsx-(1.12-0.5*(f+g)); }
+    return vgsx; };
+  const vgs_eff=pd(vgs), vgd_eff=pd(vgd);
+  const Vgs_eff=mode>0?vgs_eff:vgd_eff;
+  const Vgst=Vgs_eff-Vth;
+  T0=n*Vtm; T1=D.mstar*Vgst; T2=T1/T0;
+  if(T2>EXP_TH) T10=T1; else if(T2<-EXP_TH) T10=Vtm*Math.log(1+MIN_EXP)*n; else T10=n*Vtm*Math.log(1+Math.exp(T2));
+  T1=D.voffcbn-(1-D.mstar)*Vgst; T2=T1/T0;
+  if(T2<-EXP_TH) T9=D.mstar+D.coxe*MIN_EXP/D.cdep0*n; else if(T2>EXP_TH) T9=D.mstar+D.coxe*MAX_EXP/D.cdep0*n; else T9=D.mstar+n*D.coxe/D.cdep0*Math.exp(T2);
+  const Vgsteff=T10/T9;
+  T9=sqrtPhis-D.sqrtPhi;
+  let Weff=D.weff-2*((P.dwg||0)*Vgsteff+(P.dwb||0)*T9);
+  if(Weff<2e-8){ T0=1/(6e-8-2*Weff); Weff=2e-8*(4e-8-Weff)*T0; }
+  let Rds=0;
+  if(D.rdsmod!==1){ T0=1+P.prwg*Vgsteff; T1=P.prwb*T9; T2=1/T0+T1; T3=T2+Math.sqrt(T2*T2+0.01); Rds=D.rdswmin+T3*D.rds0*0.5; }
+  // Abulk
+  T9=0.5*D.k1ox*Lpe_Vb/sqrtPhis;
+  T1=T9+D.k2ox-P.k3b*Vth_NarrowW;
+  T9=Math.sqrt(P.xj*Xdep); const t1=Leff+2*T9; T5=Leff/t1;
+  T2=P.a0*T5+P.b0/(D.weff+P.b1); T6=T5*T5; T7=T5*T6;
+  let Abulk0=1+T1*T2; T8=P.ags*P.a0*T7; const dAbulk_dVg=-T1*T8;
+  let Abulk=Abulk0+dAbulk_dVg*Vgsteff;
+  if(Abulk0<0.1){ T9=1/(3-20*Abulk0); Abulk0=(0.2-Abulk0)*T9; }
+  if(Abulk<0.1){ T9=1/(3-20*Abulk); Abulk=(0.2-Abulk)*T9; }
+  T2=P.keta*Vbseff; T0=T2>=-0.9?1/(1+T2):(17+20*T2)/(0.8+T2);
+  Abulk*=T0; Abulk0*=T0;
+  // mobility (mobmod 0)
+  T0=Vgsteff+Vth+Vth; T2=P.ua+P.uc*Vbseff; T3=T0/D.toxe;
+  const T12=Math.sqrt(Vth*Vth+0.0001); T9=1/(Vgsteff+2*T12); T10=T9*D.toxe; T8=P.ud*T10*T10*Vth; T6=T8*Vth;
+  T5=T3*(T2+P.ub*T3)+T6;
+  const Denomi=T5>=-0.8?1+T5:(0.6+T5)/(7+10*T5);
+  const ueff=D.u0temp/Denomi;
+  const WVCox=Weff*D.vsattemp*D.coxe, WVCoxRds=WVCox*Rds;
+  let Esat=2*D.vsattemp/ueff, EsatL=Esat*Leff;
+  let Lambda;
+  if(P.a1===0) Lambda=P.a2;
+  else if(P.a1>0){ T0=1-P.a2; T1=T0-P.a1*Vgsteff-0.0001; T2=Math.sqrt(T1*T1+0.0004*T0); Lambda=P.a2+T0-0.5*(T1+T2); }
+  else { T1=P.a2+P.a1*Vgsteff-0.0001; T2=Math.sqrt(T1*T1+0.0004*P.a2); Lambda=0.5*(T1+T2); }
+  const Vgst2Vtm=Vgsteff+2*Vtm;
+  let Vdsat;
+  if(Rds===0&&Lambda===1){ Vdsat=EsatL*Vgst2Vtm/(Abulk*EsatL+Vgst2Vtm); }
+  else { T9=Abulk*WVCoxRds; T7=Vgst2Vtm*T9; T6=Vgst2Vtm*WVCoxRds; T0=2*Abulk*(T9-1+1/Lambda);
+    T1=Vgst2Vtm*(2/Lambda-1)+Abulk*EsatL+3*T7; T2=Vgst2Vtm*(EsatL+2*T6); T3=Math.sqrt(T1*T1-2*T0*T2); Vdsat=(T1-T3)/T0; }
+  // Vdseff
+  T1=Vdsat-Vds-P.delta; T2=Math.sqrt(T1*T1+4*P.delta*Vdsat);
+  let Vdseff=T1>=0?Vdsat-0.5*(T1+T2):Vdsat*(1-2*P.delta/(T2-T1));
+  if(Vds===0) Vdseff=0; if(Vdseff>Vds) Vdseff=Vds;
+  const diffVds=Vds-Vdseff;
+  if(D.lambdaGiven){ T1=Leff*ueff; T2=P.lambda/T1; T5=1/(Esat*D.litl); T6=1+diffVds*T5; T7=2/(T6*T6+1); T8=1-T7; T10=1+T2*T8; EsatL*=T10; Esat=EsatL/Leff; }
+  // Vasat
+  let tmp=1-0.5*Abulk*Vdsat/Vgst2Vtm; T9=WVCoxRds*Vgsteff; T0=EsatL+Vdsat+2*T9*tmp;
+  T9=WVCoxRds*Abulk; T1=2/Lambda-1+T9; const Vasat=T0/T1;
+  // Idl
+  T0=(Vgsteff+D.vtfbphi2)/(2e8*D.toxp);
+  const t3=Math.exp(D.bdos*0.7*Math.log(T0));
+  const Tcen=D.ados*1.9e-9/(1+t3);
+  const Coxeff=D.epssub*D.coxp/(D.epssub+D.coxp*Tcen);
+  const CoxeffWovL=Coxeff*Weff/Leff, beta=ueff*CoxeffWovL;
+  const fgche1=Vgsteff*(1-0.5*Vdseff*Abulk/Vgst2Vtm), fgche2=1+Vdseff/EsatL;
+  const gche=beta*fgche1/fgche2;
+  const Idl=gche/(1+gche*Rds);
+  const FP=P.fprout<=0?1:1/(1+P.fprout*Math.sqrt(Leff)/Vgst2Vtm);
+  T8=P.pvag/EsatL; T9=T8*Vgsteff; const PvagTerm=T9>-0.9?1+T9:(0.8+T9)/(17+20*T9);
+  let VACLM,Cclm;
+  if(P.pclm>MIN_EXP&&diffVds>1e-10){ T0=1+Rds*Idl; T2=Vdsat/Esat; T1=Leff+T2; Cclm=FP*PvagTerm*T0*T1/(P.pclm*D.litl); VACLM=Cclm*diffVds; }
+  else { VACLM=Cclm=MAX_EXP; }
+  let VADIBL;
+  if(D.thetaRout>MIN_EXP){ T8=Abulk*Vdsat; T0=Vgst2Vtm*T8; T1=Vgst2Vtm+T8; VADIBL=(Vgst2Vtm-T0/T1)/D.thetaRout;
+    T7=P.pdiblcb*Vbseff; VADIBL*=T7>=-0.9?1/(1+T7):(17+20*T7)/(0.8+T7); VADIBL*=PvagTerm; }
+  else VADIBL=MAX_EXP;
+  const Va=Vasat+VACLM;
+  T0=P.pditsd*Vds; T1=T0>EXP_TH?MAX_EXP:Math.exp(T0);
+  let VADITS; if(P.pdits>MIN_EXP){ T2=1+D.pditsl*Leff; VADITS=(1+T2*T1)/P.pdits*FP; } else VADITS=MAX_EXP;
+  let VASCBE;
+  if(P.pscbe2>0&&P.pscbe1>=0){ if(diffVds>P.pscbe1*D.litl/EXP_TH){ T0=P.pscbe1*D.litl/diffVds; VASCBE=Leff*Math.exp(T0)/P.pscbe2; } else VASCBE=MAX_EXP*Leff/P.pscbe2; }
+  else VASCBE=MAX_EXP;
+  let Idsa=Idl*(1+diffVds/VADIBL);
+  Idsa*=1+diffVds/VADITS;
+  Idsa*=1+Math.log(Va/Vasat)/Cclm;
+  let Isub=0;
+  const tmpa=P.alpha0+P.alpha1*Leff;
+  if(!(tmpa<=0||P.beta0<=0)){ T2=tmpa/Leff; if(diffVds>P.beta0/EXP_TH){ T0=-P.beta0/diffVds; T1=T2*diffVds*Math.exp(T0); } else { T1=T2*MIN_EXP*diffVds; } Isub=T1*Idsa*Vdseff; }
+  const Ids=Idsa*(1+diffVds/VASCBE);
+  let cdrain=Ids*Vdseff;
+  if(D.vtlGiven){ const T12b=1/Leff/CoxeffWovL; const vsv=cdrain*T12b/Vgsteff; T0=2*MM; T1=vsv/(P.vtl*D.tfactor); if(T1>0){ T2=1+Math.exp(T0*Math.log(T1)); cdrain*=1/Math.exp(Math.log(T2)/T0); } }
+  // GIDL / GISL
+  let Igidl=0,Igisl=0;
+  { T0=3*D.toxe; T1=(vds-vgs_eff-P.egidl)/T0;
+    if(!(P.agidl<=0||P.bgidl<=0||T1<=0||P.cgidl<=0||vbd>0)){ T2=P.bgidl/T1; Igidl=T2<100?P.agidl*D.weffCJ*T1*Math.exp(-T2):P.agidl*D.weffCJ*3.720075976e-44*T1; T4=vbd*vbd; T5=-vbd*T4; Igidl*=T5/(P.cgidl+T5); }
+    T1=(-vds-vgd_eff-P.egisl)/T0;
+    if(!(P.agisl<=0||P.bgisl<=0||T1<=0||P.cgisl<=0||vbs>0)){ T2=P.bgisl/T1; Igisl=T2<100?P.agisl*D.weffCJ*T1*Math.exp(-T2):P.agisl*D.weffCJ*3.720075976e-44*T1; T4=vbs*vbs; T5=-vbs*T4; Igisl*=T5/(P.cgisl+T5); }
+  }
+  // junctions (current from b to d / s)
+  const jc=(J,v)=>{ const gmin=1e-12;
+    if(!(J.Isat>0)) return gmin*v;
+    if(J.dio===2){
+      if(v<J.vjmRev){ const e=v/J.Nvt<-EXP_TH?MIN_EXP:Math.exp(v/J.Nvt); return (e-1)*(J.IVjmRev+J.slpRev*(v-J.vjmRev))+gmin*v; }
+      if(v<=J.vjmFwd){ const e=v/J.Nvt<-EXP_TH?MIN_EXP:Math.exp(v/J.Nvt); const t1=(J.bv+v)/J.Nvt; const t2=t1>EXP_TH?MIN_EXP:Math.exp(-t1); return J.Isat*(e+J.XExpBV-1-J.xjbv*t2)+gmin*v; }
+      return J.IVjmFwd+J.slpFwd*(v-J.vjmFwd)+gmin*v;
+    }
+    if(J.dio===0){ const e=Math.exp(Math.min(v/J.Nvt,EXP_TH)); const t1=J.xjbv*Math.exp(-(J.bv+v)/J.Nvt); return J.Isat*(e+J.XExpBV-t1-1)+gmin*v; }
+    // diomod 1
+    if(v/J.Nvt<-EXP_TH) return J.Isat*(MIN_EXP-1)+gmin*v;
+    if(v<=J.vjmFwd) return J.Isat*(Math.exp(v/J.Nvt)-1)+gmin*v;
+    return J.IVjmFwd-J.Isat+J.IVjmFwd/J.Nvt*(v-J.vjmFwd)+gmin*v;
+  };
+  const tatf=(t,v)=>{ if(!(t.I>0)) return 0; let x; if(t.vt-v<t.vt*1e-3) x=-v/t.N*1e3; else x=-v/t.N*t.vt/(t.vt-v); return t.I*(Math.exp(Math.min(x,EXP_TH))-1); };
+  const cbs=jc(D.JS,vbs)-tatf(D.tat.S,vbs), cbd=jc(D.JD,vbd)-tatf(D.tat.D,vbd);
+  const nf=D.nf;
+  cdrain*=nf; Isub*=nf; Igidl*=nf; Igisl*=nf;
+  let Id,Is;
+  if(mode>0){ Id=cdrain+Isub+Igidl-cbd; Is=-cdrain+Igisl-cbs; }
+  else { Id=-cdrain+Igidl-cbd; Is=cdrain+Isub+Igisl-cbs; }
+  const Ib=-(Id+Is);
+  const m=D.mult*type;
+  return {Id:m*Id,Is:m*Is,Ib:m*Ib,Ig:0,
+    info:{Vth,Vgsteff,Vdsat,Vdseff,ueff,n,Rds,Abulk,mode,Ich:D.mult*type*mode*cdrain,Isub:m*Isub,Igidl:m*Igidl,cbd:m*cbd}};
+}
+/* rdsmod=1 external resistances (ohm) */
+function bsim4ExtR(D,vd,vg,vs,vb){
+  const P=D.P, type=D.type;
+  const vgs=type*(vg-vs), vgd=type*(vg-vd), vbs=type*(vb-vs), vbd=type*(vb-vd);
+  const f=(vgx,vbx,r0,rmin)=>{ let T0=vgx-D.vfbsd; const T1=Math.sqrt(T0*T0+1e-4); const ve=0.5*(T0+T1);
+    T0=1+P.prwg*ve; const a=-P.prwb*vbx; const T2=1/T0+a; const T3=T2+Math.sqrt(T2*T2+0.01); return rmin+T3*r0*0.5; };
+  const Rs=f(vgs,vbs,D.rs0,D.rswminP), Rd=f(vgd,vbd,D.rd0,D.rdwminP);
+  const gs=1e3/(1+1e3*Rs), gd=1e3/(1+1e3*Rd);
+  return {Rs:1/gs/D.mult, Rd:1/gd/D.mult};
+}
+
+/* ---------------- JFET level 1 (NJF / PJF) ---------------- */
+function jfetEval(e,vd,vg,vs){
+  const mp=e.mp, type=e.mtype==='pjf'?-1:1;
+  let beta=mp.beta===undefined?1e-4:mp.beta; const vto=mp.vto===undefined?-2:mp.vto, lam=mp.lambda||0;
+  if(e.ip.area) beta*=e.ip.area;
+  const m=e.ip.m===undefined?1:e.ip.m;
+  let vds=type*(vd-vs), vgs=type*(vg-vs), sw=1;
+  if(vds<0){ sw=-1; vds=-vds; vgs=type*(vg-vd); }
+  const vgst=vgs-vto; let i=0;
+  if(vgst>0){ i=vds<vgst?beta*vds*(2*vgst-vds)*(1+lam*vds):beta*vgst*vgst*(1+lam*vds); }
+  return type*sw*i*m;
+}
+
+/* ---------------- DC solver ---------------- */
+function prepareCircuit(circ,tempC){
+  const devs=[];
+  const N=circ.nodes.size;
+  circ.elems.forEach(e=>{
+    if(e.kind==='M'){
+      const lvl=e.mp.level;
+      if(lvl!==undefined&&lvl!==54&&lvl!==14) throw new Error(e.name+' 模型 level='+lvl+',目前只支援 BSIM4 (level 54)');
+      const ip=Object.assign({},e.ip); if(ip.m===undefined&&ip.multi!==undefined) ip.m=ip.multi;
+      const dt=ip.dtemp||0;
+      e.D=bsim4Setup(e.mp,ip,tempC+dt);
+      if(e.D.rdsmod===1){ e.dp=N+devs.length*2; e.sp=e.dp+1; devs.push(e); }
+    }
+  });
+  circ.nTot=N+devs.length*2;
+  // unknown nodes: everything except ground and the fixed terminals
+  return circ;
+}
+function solveDC(circ,fixed,guess){
+  // fixed: Map nodeIdx->V ; returns {V, ok}
+  const nT=circ.nTot;
+  const isFixed=new Array(nT).fill(false); isFixed[0]=true; fixed.forEach((v,k)=>isFixed[k]=true);
+  // E-defined nodes
+  const eDef=new Map(); circ.elems.forEach(e=>{ if(e.kind==='E'){ if(!isFixed[e.nodes[1]]) eDef.set(e.nodes[1],e); else if(!isFixed[e.nodes[0]]) eDef.set(e.nodes[0],e); } });
+  const unk=[]; for(let i=0;i<nT;i++) if(!isFixed[i]&&!eDef.has(i)) unk.push(i);
+  const V=new Float64Array(nT); fixed.forEach((v,k)=>V[k]=v);
+  if(guess) for(let i=0;i<nT;i++){ if(!isFixed[i]) V[i]=guess[i]; }
+  else { // initial guess: internal nodes follow the terminal they connect to
+    for(let k=0;k<3;k++) circ.elems.forEach(e=>{
+      if(e.kind==='R'){ const [a,b]=e.nodes; if(isFixed[a]&&!isFixed[b]) V[b]=V[a]; else if(isFixed[b]&&!isFixed[a]) V[a]=V[b]; }
+      if(e.kind==='M'&&e.D&&e.D.rdsmod===1){ V[e.dp]=V[e.nodes[0]]; V[e.sp]=V[e.nodes[2]]; }
+    });
+  }
+  const applyE=()=>{ for(let it=0;it<3;it++) eDef.forEach((e,node)=>{ const val=e.ef(V); if(node===e.nodes[1]) V[node]=V[e.nodes[0]]-val; else V[node]=V[e.nodes[1]]+val; }); };
+  const resid=()=>{ applyE(); const I=new Float64Array(nT); stamp(circ,V,I); return I; };
+  if(!unk.length){ const I=resid(); return {V,I,ok:true,it:0}; }
+  const idx=new Map(); unk.forEach((n,i)=>idx.set(n,i));
+  let ok=false, it=0;
+  for(it=0;it<200;it++){
+    const I0=resid(); const F=unk.map(n=>I0[n]+GMN*V[n]);
+    const scale=Math.max(1e-15,...F.map(Math.abs));
+    const J=unk.map(()=>new Float64Array(unk.length));
+    for(let j=0;j<unk.length;j++){
+      const n=unk[j], h=1e-6*Math.max(1,Math.abs(V[n])); const old=V[n]; V[n]=old+h;
+      const I1=resid(); V[n]=old;
+      for(let i=0;i<unk.length;i++) J[i][j]=(I1[unk[i]]+GMN*(unk[i]===n?old+h:V[unk[i]])-F[i])/h;
+    }
+    const dx=gauss(J,F.map(x=>-x));
+    if(!dx){ break; }
+    let mx=0; dx.forEach(d=>mx=Math.max(mx,Math.abs(d)));
+    const lim=mx>0.5?0.5/mx:1;
+    unk.forEach((n,i)=>V[n]+=dx[i]*lim);
+    if(mx*lim<1e-9&&scale<1e-9){ ok=true; break; }
+    if(mx<1e-11){ ok=true; break; }
+  }
+  const I=resid();
+  return {V,I,ok,it};
+}
+const GMN=1e-18;
+function gauss(A,b){
+  const n=b.length; A=A.map(r=>Array.from(r)); b=b.slice();
+  for(let c=0;c<n;c++){
+    let p=c; for(let r=c+1;r<n;r++) if(Math.abs(A[r][c])>Math.abs(A[p][c])) p=r;
+    if(Math.abs(A[p][c])<1e-300) return null;
+    [A[c],A[p]]=[A[p],A[c]]; [b[c],b[p]]=[b[p],b[c]];
+    for(let r=c+1;r<n;r++){ const f=A[r][c]/A[c][c]; if(!f) continue; for(let k=c;k<n;k++) A[r][k]-=f*A[c][k]; b[r]-=f*b[c]; }
+  }
+  const x=new Array(n);
+  for(let r=n-1;r>=0;r--){ let s=b[r]; for(let k=r+1;k<n;k++) s-=A[r][k]*x[k]; x[r]=s/A[r][r]; }
+  return x;
+}
+/* currents leaving each node into elements (I[n] = sum of element currents out of node n) */
+function stamp(circ,V,I){
+  for(const e of circ.elems){
+    if(e.kind==='M'){
+      const [d,g,s,b]=e.nodes;
+      if(e.D.rdsmod===1){
+        const dp=e.dp, sp=e.sp;
+        const r=bsim4ExtR(e.D,V[dp],V[g],V[sp],V[b]);
+        const c=bsim4Eval(e.D,V[dp],V[g],V[sp],V[b]);
+        const id=(V[d]-V[dp])/r.Rd, is=(V[s]-V[sp])/r.Rs;
+        I[d]+=id; I[dp]-=id; I[s]+=is; I[sp]-=is;
+        I[dp]+=c.Id; I[sp]+=c.Is; I[b]+=c.Ib;
+      } else {
+        const c=bsim4Eval(e.D,V[d],V[g],V[s],V[b]);
+        I[d]+=c.Id; I[s]+=c.Is; I[b]+=c.Ib;
+      }
+    } else if(e.kind==='R'){
+      const [a,b]=e.nodes; let R=e.rf(V); if(!(R>1e-6)) R=1e-6;
+      const i=(V[a]-V[b])/R; I[a]+=i; I[b]-=i;
+    } else if(e.kind==='J'){
+      const [d,g,s]=e.nodes; const i=jfetEval(e,V[d],V[g],V[s]); I[d]+=i; I[s]-=i;
+    }
+  }
+}
+
+/* ---------------- high level: Id-Vg sweep ---------------- */
+function runSweep(lib,dev,corner,opt){
+  // opt: {w,l,nf,m,temp,vg:[..], vd:[..], vb:[..], vs, extra:{}}
+  const cfg=buildConfig(lib,corner,opt.temp);
+  const devDef=cfg.subckts.get(LC(dev)); if(!devDef) throw new Error('此 corner 中沒有 '+dev);
+  const term=devDef.ports.map(p=>'t_'+p);
+  const vals={w:opt.w,l:opt.l}; if(opt.nf>1) vals.nf=opt.nf; if(opt.m>1) vals.multi=opt.m;
+  Object.assign(vals,opt.extra||{});
+  const circ=flatten(cfg,dev,term,vals); prepareCircuit(circ,opt.temp);
+  const pIdx=p=>circ.nodes.get('t_'+p);
+  const role=p=>{ p=LC(p); if(p==='d'||p==='drain') return 'd'; if(p==='g'||p==='gate') return 'g'; if(p==='s'||p==='source') return 's'; if(p==='b'||p==='bulk'||p==='sub') return 'b'; return 'x'; };
+  const curves=[];
+  for(const vb of opt.vb) for(const vd of opt.vd){
+    const pts=[]; let guess=null, bad=0;
+    for(const vg of opt.vg){
+      const fixed=new Map();
+      devDef.ports.forEach(p=>{ const r=role(p); fixed.set(pIdx(p), r==='d'?vd:r==='g'?vg:r==='s'?(opt.vs||0):r==='b'?vb:(opt.extraV&&opt.extraV[LC(p)]!==undefined?opt.extraV[LC(p)]:0)); });
+      const r=solveDC(circ,fixed,guess); if(!r.ok) bad++;
+      guess=Array.from(r.V);
+      const dn=devDef.ports.find(p=>role(p)==='d');
+      pts.push({vg,id:r.I[pIdx(dn)],ok:r.ok});
+    }
+    curves.push({vd,vb,pts,bad});
+  }
+  return {curves,circ,cfg,devDef};
+}
+
+const API={spiceNum,parseExpr,compile,Scope,statements,tokens,parseLibrary,buildConfig,listDevices,flatten,bsim4Setup,bsim4Eval,prepareCircuit,solveDC,runSweep,cornerMap,BIN,DEF};
+if(typeof module!=='undefined'&&module.exports) module.exports=API; else root.SPX=API;
+})(this);
+
+</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LC=s=>String(s).toLowerCase();
+const CC=['#2456c8','#d92d20','#15803d','#c4320a','#7a5af8','#0e9384','#b42389','#475467','#ca8504','#0086c9'];
+const DASH=['','6 4','2 3','10 4 2 4','1 4'];
+const ST={lib:null,fileName:'',devs:[],dev:null,geo:new Map(),corners:[],sel:new Set(),res:null,colorBy:'corner',parMode:'key',cache:new Map()};
+function fe(v,d=3){ if(v===undefined||v===null||!isFinite(v)) return '—'; if(v===0) return '0'; const a=Math.abs(v); if(a>=1e-2&&a<1e4) return (+v.toPrecision(d+1)).toString(); return v.toExponential(d-1).replace('e+','e'); }
+function f2(v,d=3){ return v===undefined||!isFinite(v)?'—':v.toFixed(d); }
+function nums(s){ return String(s).split(/[,，\s]+/).map(x=>x.trim()).filter(Boolean).map(Number).filter(isFinite); }
+
+/* ---------- loading ---------- */
+function loadText(name,text){
+  try{
+    const t0=performance.now();
+    const lib=SPX.parseLibrary(text);
+    const devs=SPX.listDevices(lib);
+    if(!devs.length) throw new Error('檔案中找不到含 MOSFET 的 .subckt。請確認是 HSPICE 格式的模型庫。');
+    ST.lib=lib; ST.fileName=name; ST.devs=devs; ST.cache.clear();
+    $('fileInfo').innerHTML=`${esc(name)}<br>${lib.libs.size} 個 .lib 區段 · ${devs.filter(d=>!d.mis).length} 個元件 · ${(performance.now()-t0).toFixed(0)} ms`;
+    $('empty').hidden=true; $('main').hidden=false; $('bUnload').hidden=false; $('bLoad').textContent='＋ 換一個模型檔';
+    renderDevList();
+    const first=devs.find(d=>!d.mis); selectDev(first.key);
+  }catch(e){ alert('讀檔失敗:'+e.message); console.error(e); }
+}
+$('bLoad').onclick=()=>$('file').click();
+function unload(){
+  if(!ST.lib) return;
+  if(!confirm('要取消目前的模型檔「'+ST.fileName+'」嗎?畫面上的圖與設定會清除。')) return;
+  clearTimeout(tmr);
+  Object.assign(ST,{lib:null,fileName:'',devs:[],dev:null,res:null,corners:[],notes:[]}); ST.geo.clear(); ST.sel.clear(); ST.cache.clear();
+  ['devList','cornerChips','msgs','cLog','cLin','exTbl','tree','parTbl','devTitle','devDesc','rangeHint','calcInfo','exSub','parSub','icShow'].forEach(id=>{ const e=$(id); if(e){ e.innerHTML=''; if(e._svg) e._svg=null; e._map=null; } });
+  $('devSearch').value=''; $('yLo').value=''; $('yHi').value='';
+  $('fileInfo').textContent='尚未載入'; $('bUnload').hidden=true; $('bLoad').textContent='＋ 載入模型檔';
+  $('main').hidden=true; $('empty').hidden=false; $('file').value='';
+}
+$('bUnload').onclick=unload;
+$('file').onchange=e=>{ const f=e.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=()=>loadText(f.name,r.result); r.readAsText(f); e.target.value=''; };
+document.addEventListener('dragover',e=>{ e.preventDefault(); document.body.classList.add('over'); });
+document.addEventListener('dragleave',e=>{ if(e.target===document.documentElement||e.clientX<=0) document.body.classList.remove('over'); });
+document.addEventListener('drop',e=>{ e.preventDefault(); document.body.classList.remove('over'); const f=e.dataTransfer.files[0]; if(!f) return; const r=new FileReader(); r.onload=()=>loadText(f.name,r.result); r.readAsText(f); });
+
+/* ---------- device list ---------- */
+function secLabel(s){ let t=s.replace(/^MOS_?/i,''); t=t.replace(/(\d)d(\d)/,'$1.$2V '); return t; }
+function devType(d){
+  if(d._type) return d._type;
+  try{ const cfg=SPX.buildConfig(ST.lib,d.corners[0],25); const c=SPX.flatten(cfg,d.name,d.ports.map(p=>'t_'+p),{w:10e-6,l:10e-6}); const m=c.elems.find(e=>e.kind==='M'); d._type=m?m.mtype:'?'; }catch(e){ d._type='?'; }
+  return d._type;
+}
+function renderDevList(){
+  const q=LC($('devSearch').value.trim()), mis=$('showMis').checked;
+  const groups=new Map();
+  ST.devs.forEach(d=>{ if(d.mis&&!mis) return; if(q&&!LC(d.name+' '+d.descr).includes(q)) return; if(!groups.has(d.sec)) groups.set(d.sec,[]); groups.get(d.sec).push(d); });
+  let h=''; groups.forEach((arr,sec)=>{ h+=`<div class="dgrp">${esc(secLabel(sec))}</div>`;
+    arr.forEach(d=>{ const t=devType(d); h+=`<button class="dev${ST.dev&&ST.dev.key===d.key?' on':''}" data-k="${esc(d.key)}"><span class="t">${esc(d.name)}<span class="tp ${t==='pmos'?'p':'n'}">${t==='pmos'?'P':'N'}</span></span>${d.descr?`<span class="d">${esc(d.descr)}</span>`:''}</button>`; }); });
+  $('devList').innerHTML=h||'<div class="dgrp">沒有符合的元件</div>';
+}
+$('devList').addEventListener('click',e=>{ const b=e.target.closest('.dev'); if(b) selectDev(b.dataset.k); });
+$('devSearch').addEventListener('input',renderDevList);
+$('showMis').addEventListener('change',renderDevList);
+
+/* ---------- select device: defaults ---------- */
+function rnd(x){ return +(+x.toPrecision(3)); }
+function selectDev(key){
+  const d=ST.devs.find(x=>x.key===key); if(!d) return;
+  saveGeo();
+  ST.dev=d; renderDevList();
+  const t=devType(d), sg=t==='pmos'?-1:1;
+  // model range at default corner
+  const def=d.corners.find(c=>/^typ/i.test(c))||d.corners[0];
+  let range={};
+  try{ const cfg=SPX.buildConfig(ST.lib,def,25); const c=SPX.flatten(cfg,d.name,d.ports.map(p=>'t_'+p),{w:10e-6,l:10e-6});
+    const m=c.elems.find(e=>e.kind==='M'); if(m) range={lmin:m.mp.lmin,lmax:m.mp.lmax,wmin:m.mp.wmin,wmax:m.mp.wmax,vth0:m.mp.vth0}; }catch(e){}
+  d._range=range;
+  const g=ST.geo.get(key);
+  const vdd=/12/.test(d.name)?1.2:/33/.test(d.name)?3.3:/^h/i.test(d.name)?10:1.8;
+  if(g){ Object.entries(g).forEach(([k,v])=>{ if($(k)) $(k).value=v; }); }
+  else{
+    let L=range.lmin?rnd(range.lmin*1e6*1.0001):1, W=1;
+    if(range.lmax&&range.lmax/range.lmin<1.2) L=rnd((range.lmin+range.lmax)/2*1e6);
+    if(range.wmin){ if(range.wmax&&range.wmax/range.wmin<1.2) W=rnd((range.wmin+range.wmax)/2*1e6); else W=Math.max(1,rnd(range.wmin*1e6*1.0001)); if(range.wmax&&W>range.wmax*1e6) W=rnd(range.wmax*1e6*0.999); }
+    $('inW').value=W; $('inL').value=L; $('inNF').value=1; $('inM').value=1;
+    const vt0=(range.vth0||0)*sg;  // type-adjusted vth0
+    let vstart=0; if(vt0<0) vstart=Math.floor((vt0-0.6)*2)/2;
+    $('vg0').value=(sg*vstart)||0;
+    $('vg1').value=sg*vdd; $('vgs').value=sg*+(vdd/60).toPrecision(2);
+    if(vstart<0) $('vgs').value=sg*+((vdd-vstart)/80).toPrecision(2);
+    $('vdList').value=[sg*(vdd<=1.8?0.05:0.1),sg*vdd].join(', ');
+    $('vbList').value='0'; $('tList').value='25'; $('inVoff').value='0';
+  }
+  ST.corners=d.corners;
+  const prevSel=ST.sel; ST.sel=new Set(d.corners.filter(c=>prevSel.has(c)));
+  if(!ST.sel.size) ST.sel.add(def);
+  $('cornerChips').innerHTML=d.corners.map((c,i)=>`<label class="chip"><input type="checkbox" data-c="${esc(c)}"${ST.sel.has(c)?' checked':''}><i style="background:${CC[i%CC.length]}"></i>${esc(c)}</label>`).join('');
+  const rl=[]; if(range.lmin!==undefined) rl.push(`L ${fe(range.lmin*1e6)}~${range.lmax>=1?'∞':fe(range.lmax*1e6)} µm`); if(range.wmin!==undefined) rl.push(`W ${fe(range.wmin*1e6)}~${range.wmax>=1?'∞':fe(range.wmax*1e6)} µm`);
+  $('rangeHint').textContent=rl.length?'模型有效範圍:'+rl.join(','):'';
+  $('devTitle').innerHTML=`${esc(d.name)} <span class="badge ${t==='pmos'?'p':'n'}">${t==='pmos'?'PMOS':'NMOS'}</span> <span class="badge x">${esc(d.sec)}</span>`;
+  $('devDesc').textContent=(d.descr?d.descr+'。':'')+'端點 '+d.ports.map(p=>p.toUpperCase()).join(' ')+(d.ports.length>4?'(額外端點 '+d.ports.slice(4).map(p=>p.toUpperCase()).join('、')+' 接 0 V)':'');
+  schedule(0);
+}
+const GEO_IDS=['inW','inL','inNF','inM','vg0','vg1','vgs','vdList','vbList','tList','inVoff'];
+function saveGeo(){ if(!ST.dev) return; const g={}; GEO_IDS.forEach(k=>g[k]=$(k).value); ST.geo.set(ST.dev.key,g); }
+$('cornerChips').addEventListener('change',e=>{ const c=e.target.dataset.c; if(!c) return; if(e.target.checked) ST.sel.add(c); else ST.sel.delete(c); schedule(); });
+GEO_IDS.concat(['inI0']).forEach(id=>$(id).addEventListener('input',()=>schedule()));
+['exNorm','exItem'].forEach(id=>$(id).addEventListener('input',()=>exPreview()));
+['yLo','yHi'].forEach(id=>$(id).addEventListener('input',()=>drawCharts()));
+$('showGm').addEventListener('change',()=>drawCharts());
+$('colorBy').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; ST.colorBy=b.dataset.v; [...$('colorBy').children].forEach(x=>x.classList.toggle('on',x===b)); drawCharts(); });
+$('parMode').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; ST.parMode=b.dataset.v; [...$('parMode').children].forEach(x=>x.classList.toggle('on',x===b)); renderParams(); });
+$('parSearch').addEventListener('input',()=>renderParams());
+$('parDiff').addEventListener('change',()=>renderParams());
+let tmr=null; function schedule(ms=180){ clearTimeout(tmr); tmr=setTimeout(compute,ms); }
+
+/* ---------- compute ---------- */
+function compute(){
+  const d=ST.dev; if(!d) return;
+  const msgs=[], errs=[];
+  const W=+$('inW').value*1e-6, L=+$('inL').value*1e-6, NF=Math.max(1,Math.round(+$('inNF').value||1)), M=Math.max(1,Math.round(+$('inM').value||1));
+  const vg0=+$('vg0').value, vg1=+$('vg1').value; let vgs=Math.abs(+$('vgs').value)||Math.abs(vg1-vg0)/60;
+  const vds=nums($('vdList').value), vbs=nums($('vbList').value), temps=nums($('tList').value);
+  if(!(W>0&&L>0)) errs.push('請輸入正的 W、L');
+  if(!vds.length) errs.push('請輸入至少一個 Vd');
+  if(!isFinite(vg0)||!isFinite(vg1)||vg0===vg1) errs.push('Vg 起訖不可相同');
+  const corners=ST.corners.filter(c=>ST.sel.has(c));
+  if(!corners.length) errs.push('請至少勾選一個 corner');
+  if(errs.length){ $('msgs').innerHTML='<div class="errbox">'+errs.map(esc).join('<br>')+'</div>'; return; }
+  const n=Math.min(2000,Math.round(Math.abs(vg1-vg0)/vgs)); const vg=[]; for(let i=0;i<=n;i++) vg.push(+(vg0+(vg1-vg0)*i/n).toPrecision(12));
+  const tl=temps.length?temps:[25], bl=vbs.length?vbs:[0];
+  const nCurves=corners.length*tl.length*bl.length*vds.length;
+  if(nCurves>60){ $('msgs').innerHTML='<div class="errbox">曲線數 '+nCurves+' 條太多(上限 60),請減少 corner、溫度、Vb 或 Vd 的組合。</div>'; return; }
+  const r=d._range||{};
+  if(r.lmin!==undefined&&(L<r.lmin||L>=r.lmax)) msgs.push(`L = ${fe(L*1e6)} µm 不在模型範圍 ${fe(r.lmin*1e6)}~${fe(r.lmax*1e6)} µm 內(HSPICE 會找不到模型),結果僅供參考`);
+  if(r.wmin!==undefined&&(W/NF<r.wmin||W/NF>=r.wmax)) msgs.push(`W/NF = ${fe(W/NF*1e6)} µm 不在模型範圍 ${fe(r.wmin*1e6)}~${fe(r.wmax*1e6)} µm 內,結果僅供參考`);
+  const t0=performance.now();
+  const curves=[], models=[]; const notes=new Set(), missing=new Set(), warns=new Set();
+  corners.forEach((cor,ci)=>{ tl.forEach(T=>{
+    try{
+      const res=SPX.runSweep(ST.lib,d.name,cor,{w:W,l:L,nf:NF,m:M,temp:T,vg,vd:vds,vb:bl,vs:0});
+      res.circ.notes.forEach(x=>notes.add(x)); res.circ.scope.missing.forEach(x=>missing.add(x));
+      res.circ.elems.forEach(e=>{ if(e.D) e.D.warn.forEach(w=>warns.add(e.model+':'+w)); if(e.binNote) warns.add(e.binNote); });
+      if(T===tl[0]) models.push({corner:cor,ci,circ:res.circ,cfg:res.cfg,T});
+      res.curves.forEach(c=>{ curves.push({corner:cor,ci,T,vb:c.vb,vd:c.vd,pts:c.pts,bad:c.bad}); if(c.bad) warns.add(`${cor} Vd=${c.vd} 有 ${c.bad} 點牛頓法未收斂`); });
+    }catch(e){ console.error(e); msgs.push(`${cor}:${e.message}`); }
+  }); });
+  const dt=performance.now()-t0;
+  ST.res={curves,models,vg,W,L,NF,M,type:devType(d)};
+  if(missing.size) msgs.push('找不到定義、當作 0 的參數:'+[...missing].join(', '));
+  warns.forEach(w=>msgs.push(w));
+  $('msgs').innerHTML=msgs.length?'<div class="warnbox">'+msgs.map(esc).join('<br>')+'</div>':'';
+  $('calcInfo').textContent=`${curves.length} 條曲線 × ${vg.length} 點,${dt.toFixed(0)} ms`;
+  ST.notes=[...notes];
+  const ic=(+$('inI0').value||100)*1e-9*W/L; $('icShow').textContent='Ic = '+fe(ic,3)+' A';
+  extract(); drawCharts(); renderTree(); renderParams(); exPreview();
+}
+
+/* ---------- extraction ---------- */
+function interpX(xs,ys,y0){ for(let i=1;i<ys.length;i++){ const a=ys[i-1],b=ys[i]; if((a-y0)*(b-y0)<=0&&a!==b) return xs[i-1]+(y0-a)*(xs[i]-xs[i-1])/(b-a); } return NaN; }
+function extract(){
+  const R=ST.res; if(!R) return;
+  const ic=(+$('inI0').value||100)*1e-9*R.W/R.L, voff=+$('inVoff').value||0;
+  R.curves.forEach(c=>{
+    const x=c.pts.map(p=>p.vg), I=c.pts.map(p=>Math.abs(p.id)), lg=I.map(v=>Math.log10(Math.max(v,1e-30)));
+    const ex={};
+    // Vt cc: first upward crossing along |Vg| increasing direction
+    ex.vtcc=interpX(x,lg,Math.log10(ic));
+    // gm
+    const gm=I.map((v,i)=>{ const a=Math.max(0,i-1), b=Math.min(I.length-1,i+1); return (I[b]-I[a])/Math.abs(x[b]-x[a]); });
+    c.gm=gm;
+    let im=0; gm.forEach((g,i)=>{ if(g>gm[im]) im=i; });
+    ex.gmmax=gm[im]; ex.vgm=x[im];
+    if(Math.abs(c.vd)<=0.2&&gm[im]>0){ const sg=Math.sign(x[x.length-1]-x[0])||1; ex.vtelr=x[im]-sg*I[im]/gm[im]-c.vd/2; }
+    // SS: min over subthreshold region
+    const floor=Math.max(1e-14,Math.min(...I.filter(v=>v>0))*10);
+    let ss=Infinity;
+    for(let i=2;i<I.length-2;i++){ if(I[i]<floor||I[i]>ic*3) continue; const dl=lg[i+1]-lg[i-1]; if(dl<=0) continue; const s=Math.abs(x[i+1]-x[i-1])/dl*1000; if(s<ss) ss=s; }
+    ex.ss=isFinite(ss)?ss:NaN;
+    ex.ion=I[I.length-1]; ex.vion=x[x.length-1];
+    ex.ioff=(()=>{ for(let i=1;i<x.length;i++){ if((x[i-1]-voff)*(x[i]-voff)<=0){ const t=(voff-x[i-1])/(x[i]-x[i-1]); return Math.pow(10,lg[i-1]+t*(lg[i]-lg[i-1])); } } return NaN; })();
+    c.ex=ex;
+  });
+  // DIBL per group
+  const groups=new Map(); R.curves.forEach(c=>{ const k=c.corner+'|'+c.T+'|'+c.vb; if(!groups.has(k)) groups.set(k,[]); groups.get(k).push(c); });
+  groups.forEach(arr=>{ if(arr.length<2) return; const s=arr.slice().sort((a,b)=>Math.abs(a.vd)-Math.abs(b.vd)); const lo=s[0], hi=s[s.length-1];
+    if(isFinite(lo.ex.vtcc)&&isFinite(hi.ex.vtcc)&&hi.vd!==lo.vd) hi.ex.dibl=Math.abs((hi.ex.vtcc-lo.ex.vtcc)/(hi.vd-lo.vd))*1000; });
+  const multiT=new Set(R.curves.map(c=>c.T)).size>1, multiB=new Set(R.curves.map(c=>c.vb)).size>1;
+  let h=`<table><thead><tr><th class="l">曲線</th><th class="l">Corner</th>${multiT?'<th>T (°C)</th>':''}${multiB?'<th>Vb (V)</th>':''}<th>Vd (V)</th><th>Vt(cc) (V)</th><th>Vt(ELR) (V)</th><th>SS (mV/dec)</th><th>gm,max (S)</th><th>@Vg (V)</th><th>Ion (A)</th><th>Ioff @Vg=${voff} (A)</th><th>Ion/Ioff</th><th>DIBL (mV/V)</th></tr></thead><tbody>`;
+  R.curves.forEach((c,i)=>{ const e=c.ex, st=styleOf(c,i);
+    h+=`<tr><td class="l"><span class="sw" style="background:${st.color};${st.dash?'background:repeating-linear-gradient(90deg,'+st.color+' 0 5px,transparent 5px 8px)':''}"></span>#${i+1}</td><td class="l">${esc(c.corner)}</td>${multiT?`<td>${c.T}</td>`:''}${multiB?`<td>${c.vb}</td>`:''}<td>${c.vd}</td><td>${f2(e.vtcc,4)}</td><td>${f2(e.vtelr,4)}</td><td>${f2(e.ss,1)}</td><td>${fe(e.gmmax)}</td><td>${f2(e.vgm,3)}</td><td>${fe(e.ion)}</td><td>${fe(e.ioff)}</td><td>${isFinite(e.ion/e.ioff)?fe(e.ion/e.ioff,2):'—'}</td><td>${e.dibl!==undefined?f2(e.dibl,1):'—'}</td></tr>`; });
+  $('exTbl').innerHTML=h+'</tbody></table>';
+  $('exSub').textContent=`Ic = ${fe(ic)} A(I₀ ${$('inI0').value} nA × W/L)· Ion 取 Vg = ${R.curves[0]?R.curves[0].ex.vion:''} V`;
+}
+
+/* ---------- charts ---------- */
+function styleOf(c,i){
+  const R=ST.res; const vdIdx=[...new Set(R.curves.map(x=>x.vd))].indexOf(c.vd);
+  const keyIdx=[...new Set(R.curves.map(x=>x.T+'|'+x.vb))].indexOf(c.T+'|'+c.vb);
+  if(ST.colorBy==='corner'){ const nc=new Set(R.curves.map(x=>x.corner)).size;
+    if(nc===1) return {color:CC[keyIdx%CC.length], dash:DASH[vdIdx%DASH.length]};
+    return {color:CC[c.ci%CC.length], dash:DASH[(vdIdx+keyIdx*2)%DASH.length]}; }
+  return {color:CC[i%CC.length], dash:''};
+}
+function label(c){ const R=ST.res; const parts=[c.corner]; if(new Set(R.curves.map(x=>x.T)).size>1) parts.push(c.T+'°C'); if(new Set(R.curves.map(x=>x.vb)).size>1) parts.push('Vb='+c.vb); parts.push('Vd='+c.vd); return parts.join(' '); }
+function niceStep(r,n){ const raw=r/n, p=Math.pow(10,Math.floor(Math.log10(raw))), m=raw/p; return (m<1.5?1:m<3.5?2:m<7.5?5:10)*p; }
+function sup(n){ const m={'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹'}; return String(n).split('').map(c=>m[c]||c).join(''); }
+function chart(el,o){
+  // o: {title, xlab, ylab, logy, series:[{name,color,dash,pts:[[x,y]]}], y2:{lab,series}}
+  const nLeg=o.series.length, perRow=nLeg>8?3:2, legRows=Math.ceil(Math.min(nLeg,24)/perRow);
+  const W=640, ml=74, mr=o.y2?74:18, mt=34, ph=386, pw=W-ml-mr, mb=50+legRows*17+6, H=mt+ph+mb;
+  const xs=o.series.flatMap(s=>s.pts.map(p=>p[0]));
+  let x0=Math.min(...xs), x1=Math.max(...xs); if(x0===x1){ x0-=1; x1+=1; }
+  let y0,y1; const ys=o.series.flatMap(s=>s.pts.map(p=>p[1])).filter(v=>isFinite(v));
+  if(o.logy){ const pos=ys.filter(v=>v>0); let hi=Math.max(...pos), lo=Math.min(...pos);
+    y1=o.yHi>0?Math.log10(o.yHi):Math.ceil(Math.log10(hi)+0.05); y0=o.yLo>0?Math.log10(o.yLo):Math.floor(Math.max(Math.log10(lo),y1-14)); if(y1<=y0) y1=y0+1; }
+  else{ y0=Math.min(0,...ys); y1=Math.max(...ys)*1.05; if(y1<=y0) y1=y0+1; }
+  const X=v=>ml+(v-x0)/(x1-x0)*pw, Y=v=>mt+ph-((o.logy?Math.log10(Math.max(v,1e-300)):v)-y0)/(y1-y0)*ph;
+  let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" font-family="-apple-system,'Noto Sans TC','Microsoft JhengHei',sans-serif"><rect width="${W}" height="${H}" fill="#fff"/>`;
+  s+=`<text x="${ml+pw/2}" y="22" font-size="15" font-weight="700" text-anchor="middle" fill="#1c2433">${esc(o.title)}</text>`;
+  // grid & ticks
+  const xst=niceStep(x1-x0,8);
+  for(let k=Math.ceil(x0/xst-1e-9); k*xst<=x1+1e-9*xst; k++){ const v=k*xst; const px=X(v); s+=`<line x1="${px}" x2="${px}" y1="${mt}" y2="${mt+ph}" stroke="#eef0f4"/><text x="${px}" y="${mt+ph+17}" font-size="12" text-anchor="middle" fill="#475467">${+v.toFixed(6)}</text>`; }
+  if(o.logy){ const step=Math.max(1,Math.ceil((y1-y0)/10)); for(let e=Math.ceil(y0); e<=y1; e++){ const py=mt+ph-(e-y0)/(y1-y0)*ph; s+=`<line x1="${ml}" x2="${ml+pw}" y1="${py}" y2="${py}" stroke="${(e-Math.ceil(y0))%step===0?'#e4e7ec':'#f3f4f7'}"/>`; if((e-Math.ceil(y0))%step===0) s+=`<text x="${ml-7}" y="${py+4}" font-size="12" text-anchor="end" fill="#475467">10${sup(e)}</text>`; } }
+  else { const yst=niceStep(y1-y0,7); for(let k=Math.ceil(y0/yst-1e-9); k*yst<=y1*(1+1e-9); k++){ const v=k*yst; const py=Y(v); s+=`<line x1="${ml}" x2="${ml+pw}" y1="${py}" y2="${py}" stroke="#eef0f4"/><text x="${ml-7}" y="${py+4}" font-size="12" text-anchor="end" fill="#475467">${fe(v,3)}</text>`; } }
+  let y20,y21,Y2;
+  if(o.y2&&o.y2.series.length){ const v2=o.y2.series.flatMap(q=>q.pts.map(p=>p[1])).filter(isFinite); y20=0; y21=Math.max(...v2)*1.05||1; Y2=v=>mt+ph-(v-y20)/(y21-y20)*ph;
+    const st=niceStep(y21-y20,7); for(let v=0; v<=y21+1e-30; v+=st){ s+=`<text x="${ml+pw+7}" y="${Y2(v)+4}" font-size="12" fill="#475467">${fe(v,3)}</text>`; }
+    s+=`<text transform="translate(${W-12},${mt+ph/2}) rotate(90)" font-size="13" text-anchor="middle" fill="#344054">${esc(o.y2.lab)}</text>`; }
+  s+=`<rect x="${ml}" y="${mt}" width="${pw}" height="${ph}" fill="none" stroke="#344054" stroke-width="1.2"/>`;
+  s+=`<text x="${ml+pw/2}" y="${mt+ph+38}" font-size="13" text-anchor="middle" fill="#344054">${esc(o.xlab)}</text>`;
+  s+=`<text transform="translate(16,${mt+ph/2}) rotate(-90)" font-size="13" text-anchor="middle" fill="#344054">${esc(o.ylab)}</text>`;
+  s+=`<clipPath id="${el}cp"><rect x="${ml}" y="${mt}" width="${pw}" height="${ph}"/></clipPath><g clip-path="url(#${el}cp)">`;
+  const path=(pts,YF)=>{ let d='',pen=false; pts.forEach(([x,y])=>{ if(!isFinite(y)||(o.logy&&YF===Y&&!(y>0))){ pen=false; return; } d+=(pen?'L':'M')+X(x).toFixed(1)+' '+YF(y).toFixed(1); pen=true; }); return d; };
+  if(o.y2) o.y2.series.forEach(q=>{ s+=`<path d="${path(q.pts,Y2)}" fill="none" stroke="${q.color}" stroke-width="1.4" stroke-dasharray="2 3" opacity=".85"/>`; });
+  o.series.forEach(q=>{ s+=`<path d="${path(q.pts,Y)}" fill="none" stroke="${q.color}" stroke-width="2" ${q.dash?`stroke-dasharray="${q.dash}"`:''}/>`; });
+  (o.marks||[]).forEach(m=>{ if(isFinite(m.x)&&isFinite(m.y)) s+=`<circle cx="${X(m.x)}" cy="${Y(m.y)}" r="3.6" fill="#fff" stroke="${m.color}" stroke-width="1.8"/>`; });
+  if(o.hline&&o.logy&&o.hline>0){ const py=Y(o.hline); s+=`<line x1="${ml}" x2="${ml+pw}" y1="${py}" y2="${py}" stroke="#98a2b3" stroke-dasharray="4 4"/><text x="${ml+6}" y="${py-4}" font-size="11" fill="#667085">Ic</text>`; }
+  s+='</g>';
+  // legend below the plot
+  const colW=(W-ml-10)/perRow;
+  o.series.slice(0,24).forEach((q,i)=>{ const r=Math.floor(i/perRow), c=i%perRow; const lx=ml+c*colW, ly=mt+ph+62+r*17;
+    s+=`<line x1="${lx}" x2="${lx+20}" y1="${ly-4}" y2="${ly-4}" stroke="${q.color}" stroke-width="2.2" ${q.dash?`stroke-dasharray="${q.dash}"`:''}/><text x="${lx+26}" y="${ly}" font-size="11.5" fill="#344054">${esc(q.name)}</text>`; });
+  if(o.series.length>24) s+=`<text x="${W-10}" y="${H-6}" font-size="11" text-anchor="end" fill="#667085">… 另 ${o.series.length-24} 條</text>`;
+  s+='</svg>';
+  const box=$(el); box.innerHTML=s+'<div class="tip" hidden></div>';
+  box._svg=s; box._map={X,Y,ml,mt,pw,ph,W,H,x0,x1,o,Y2};
+}
+function hover(el){
+  const box=$(el); box.addEventListener('mousemove',e=>{ const m=box._map; if(!m) return; const svg=box.querySelector('svg'); const r=svg.getBoundingClientRect(); const sc=m.W/r.width; const px=(e.clientX-r.left)*sc, py=(e.clientY-r.top)*sc;
+    const tip=box.querySelector('.tip'); if(px<m.ml||px>m.ml+m.pw||py<m.mt||py>m.mt+m.ph){ tip.hidden=true; const l=svg.querySelector('#hl'); if(l) l.remove(); return; }
+    const xv=m.x0+(px-m.ml)/m.pw*(m.x1-m.x0); const s0=m.o.series[0]; if(!s0) return;
+    let bi=0; s0.pts.forEach((p,i)=>{ if(Math.abs(p[0]-xv)<Math.abs(s0.pts[bi][0]-xv)) bi=i; });
+    const xx=s0.pts[bi][0];
+    let l=svg.querySelector('#hl'); if(!l){ l=document.createElementNS('http://www.w3.org/2000/svg','line'); l.id='hl'; l.setAttribute('stroke','#98a2b3'); l.setAttribute('stroke-dasharray','3 3'); svg.appendChild(l); }
+    l.setAttribute('x1',m.X(xx)); l.setAttribute('x2',m.X(xx)); l.setAttribute('y1',m.mt); l.setAttribute('y2',m.mt+m.ph);
+    let h=`<b>Vg = ${+xx.toFixed(5)} V</b>`; m.o.series.slice(0,12).forEach((q,i)=>{ const p=q.pts[bi]; h+=`<br><i style="background:${q.color}"></i>${esc(q.name)}:${fe(p?p[1]:NaN,4)} A`; if(m.o.y2&&m.o.y2.series[i]){ const g=m.o.y2.series[i].pts[bi]; h+=` · gm ${fe(g?g[1]:NaN,3)} S`; } });
+    tip.innerHTML=h; tip.hidden=false; const br=box.getBoundingClientRect(); let tx=e.clientX-br.left+14, ty=e.clientY-br.top+10; if(tx+tip.offsetWidth>br.width) tx=e.clientX-br.left-tip.offsetWidth-14; tip.style.left=tx+'px'; tip.style.top=ty+'px'; });
+  box.addEventListener('mouseleave',()=>{ const tip=box.querySelector('.tip'); if(tip) tip.hidden=true; const l=box.querySelector('#hl'); if(l) l.remove(); });
+}
+hover('cLog'); hover('cLin');
+function drawCharts(){
+  const R=ST.res; if(!R) return;
+  const ser=R.curves.map((c,i)=>{ const st=styleOf(c,i); return {name:label(c),color:st.color,dash:st.dash,pts:c.pts.map(p=>[p.vg,Math.abs(p.id)])}; });
+  const ic=(+$('inI0').value||100)*1e-9*R.W/R.L;
+  const yLo=SPX.spiceNum($('yLo').value), yHi=SPX.spiceNum($('yHi').value);
+  const pm=R.type==='pmos';
+  chart('cLog',{title:`|Id| – Vg(log)  W/L = ${$('inW').value}/${$('inL').value} µm`,xlab:'Vg (V)',ylab:'|Id| (A)',logy:true,series:ser,yLo,yHi,hline:ic,
+    marks:R.curves.map((c,i)=>({x:c.ex&&c.ex.vtcc,y:ic,color:styleOf(c,i).color}))});
+  const y2=$('showGm').checked?{lab:'gm (S)',series:R.curves.map((c,i)=>({color:styleOf(c,i).color,pts:c.pts.map((p,j)=>[p.vg,c.gm?c.gm[j]:NaN])}))}:null;
+  chart('cLin',{title:'|Id| – Vg(線性)'+(y2?',點線 = gm(右軸)':''),xlab:'Vg (V)',ylab:'|Id| (A)',logy:false,series:ser,y2});
+}
+
+/* ---------- structure tree ---------- */
+function renderTree(){
+  const R=ST.res; if(!R||!R.models.length){ $('tree').textContent=''; return; }
+  const m=R.models[0], c=m.circ;
+  const names=[...c.nodes.keys()]; const nn=i=>{ const n=names[i]; return n==='0'?'0':n.replace(/^t_/,'').toUpperCase(); };
+  let h=`<b>${esc(ST.dev.name)}</b>  (corner ${esc(m.corner)} 會載入:${esc(m.cfg.sections.filter(s=>s!=='(top)').join(' → '))})\n`;
+  c.elems.forEach(e=>{
+    const nodes=e.nodes.map(nn).join(' ');
+    if(e.kind==='M') h+=`  ├─ <b>${esc(e.name)}</b>  ${nodes}  模型 <em>${esc(e.model)}</em> (${e.mtype}, level ${e.mp.level}${e.mp.version?', v'+e.mp.version:''}${e.D&&e.D.rdsmod===1?', rdsMod=1':''})  w=${fe(e.ip.w*1e6)}µ l=${fe(e.ip.l*1e6)}µ${e.ip.m&&e.ip.m!==1?' m='+fe(e.ip.m):''}${e.ip.nf&&e.ip.nf!==1?' nf='+e.ip.nf:''}\n`;
+    else if(e.kind==='R') h+=`  ├─ <b>${esc(e.name)}</b>  ${nodes}  ${e.dyn?'隨偏壓變化的電阻':'電阻'}  R = ${esc(e.src.length>110?e.src.slice(0,110)+'…':e.src)}\n`;
+    else if(e.kind==='E') h+=`  ├─ <b>${esc(e.name)}</b>  ${nodes}  電壓源 V = ${esc(e.src)}\n`;
+    else if(e.kind==='J') h+=`  ├─ <b>${esc(e.name)}</b>  ${nodes}  JFET <em>${esc(e.model)}</em> (level 1)\n`;
+  });
+  (ST.notes||[]).forEach(n=>h+=`  ·  略過:${esc(n)}\n`);
+  $('tree').innerHTML=h;
+}
+
+/* ---------- parameters ---------- */
+const KEY=[
+ ['__geo','幾何'],['leff','Leff','µm','有效通道長度','d',1e6],['weff','Weff','µm','有效通道寬度(每 finger)','d',1e6],['toxe','toxe','nm','電性氧化層厚度','m',1e9],['coxe','Coxe','fF/µm²','單位面積閘極電容','d',1e3],
+ ['__vth','臨界電壓'],['vth0','vth0','V','零偏壓長通道臨界電壓','p'],['vthlin','Vth(模型內部,低 Vd)','V','BSIM4 內部 Vth,Vbs=0、Vds=第一個 Vd','x'],['vthsat','Vth(模型內部,高 Vd)','V','BSIM4 內部 Vth,Vds=最大 Vd(含 DIBL)','x'],
+ ['k1','k1','V½','一階基體效應係數','p'],['k2','k2','—','二階基體效應係數','p'],['k3','k3','—','窄通道效應係數','p'],['w0','w0','m','窄通道效應寬度參數','p'],['lpe0','lpe0','m','側向非均勻摻雜','p'],['lpeb','lpeb','m','側向非均勻摻雜(基體)','p'],
+ ['dvt0','dvt0','—','短通道效應係數','p'],['dvt1','dvt1','—','短通道效應指數','p'],['dvt2','dvt2','1/V','短通道效應的基體偏壓係數','p'],['dvtp0','dvtp0','m','口袋植入 Vth 偏移','p'],['dvtp1','dvtp1','1/V','口袋植入 Vds 係數','p'],
+ ['eta0','eta0','—','DIBL 係數','x'],['etab','etab','1/V','DIBL 的基體偏壓係數','p'],['dsub','dsub','—','DIBL 長度相依指數','p'],['ndep','ndep','cm⁻³','通道摻雜濃度','p'],['xj','xj','m','源汲極接面深度','p'],
+ ['__sub','次臨界'],['voff','voff','V','次臨界偏移電壓','p'],['nfactor','nfactor','—','次臨界擺幅因子','p'],['minv','minv','—','中度反轉參數','p'],['cdsc','cdsc','F/m²','汲/源耦合電容(SS)','p'],['cit','cit','F/m²','界面陷阱電容','p'],
+ ['__mob','遷移率與飽和'],['u0','u0','cm²/V·s','低電場遷移率(含溫度、LOD)','x',1e4],['ua','ua','m/V','一階遷移率退化','p'],['ub','ub','(m/V)²','二階遷移率退化','p'],['uc','uc','m/V²','基體偏壓遷移率退化','p'],['vsat','vsat','m/s','飽和速度(含溫度)','x'],
+ ['a0','a0','—','塊體電荷效應','p'],['ags','ags','1/V','Abulk 閘極偏壓係數','p'],['keta','keta','1/V','Abulk 基體偏壓係數','p'],['delta','delta','V','Vdseff 平滑參數','p'],
+ ['__rds','寄生電阻'],['rdsw','rdsw','Ω·µm','單位寬度源汲極電阻','p'],['rds0','Rds(此 W)','Ω','rdsw ÷ Weff^wr','x'],['prwg','prwg','1/V','Rds 閘極偏壓係數','p'],['prwb','prwb','1/V½','Rds 基體偏壓係數','p'],
+ ['__out','輸出電阻'],['pclm','pclm','—','通道長度調變','p'],['pdiblc1','pdiblc1','—','輸出電阻 DIBL 係數 1','p'],['pdiblc2','pdiblc2','—','輸出電阻 DIBL 係數 2','p'],['pscbe1','pscbe1','V/m','基板電流體效應 1','p'],['pscbe2','pscbe2','m/V','基板電流體效應 2','p'],['pvag','pvag','—','Va 的閘極相依','p'],
+ ['__lk','漏電'],['alpha0','alpha0','A·m/V','撞擊游離係數','p'],['beta0','beta0','V','撞擊游離指數','p'],['agidl','agidl','1/Ω','GIDL 前置係數','p'],['bgidl','bgidl','V/m','GIDL 指數','p'],['jss','jss','A/m²','接面飽和電流密度','m'],
+ ['__t','溫度'],['tnom','tnom','°C','參數萃取溫度','m'],['kt1','kt1','V','Vth 溫度係數','p'],['ute','ute','—','遷移率溫度指數','p'],['at','at','m/s','vsat 溫度係數','p'],['prt','prt','Ω·µm','rdsw 溫度係數','p']
+];
+function deviceParams(m){
+  const out=[]; m.circ.elems.filter(e=>e.kind==='M').forEach(e=>{
+    const D=e.D, R=ST.res, P=D.P;
+    const vdl=R.curves.filter(c=>c.corner===m.corner).map(c=>c.vd);
+    const vlo=vdl.reduce((a,b)=>Math.abs(b)<Math.abs(a)?b:a,vdl[0]||0.05), vhi=vdl.reduce((a,b)=>Math.abs(b)>Math.abs(a)?b:a,vdl[0]||1);
+    let vthlin=NaN,vthsat=NaN; try{ const s=D.type; vthlin=SPX.bsim4Eval(D,vlo,0,0,0).info.Vth*s; vthsat=SPX.bsim4Eval(D,vhi,0,0,0).info.Vth*s; }catch(x){}
+    const v={leff:D.leff,weff:D.weff,toxe:D.toxe,coxe:D.coxe,vth0:D.vth0,vthlin,vthsat,eta0:D.eta0,u0:D.u0temp,vsat:D.vsattemp,rds0:D.rds0,ndep:D.ndep,tnom:e.mp.tnom===undefined?25:e.mp.tnom,jss:e.mp.jss};
+    out.push({e,D,P,v});
+  }); return out;
+}
+function renderParams(){
+  const R=ST.res; if(!R) return;
+  const q=LC($('parSearch').value.trim()), onlyDiff=$('parDiff').checked;
+  const cols=R.models; const dps=cols.map(deviceParams);
+  const nM=dps[0]?dps[0].length:0;
+  $('parSub').textContent=`${cols.length} 個 corner · ${nM} 個 MOSFET 模型 · W/L = ${$('inW').value}/${$('inL').value} µm · ${cols[0]?cols[0].T:25} °C`;
+  let h='';
+  const head=(first)=>`<thead><tr><th class="l">${first}</th>${ST.parMode!=='sub'?'<th class="l">單位</th>':''}${cols.map(c=>`<th>${esc(c.corner)}</th>`).join('')}${ST.parMode==='key'?'<th class="l">說明</th>':''}</tr></thead>`;
+  const rowVals=(vals,scale)=>{ const base=vals[0]; return vals.map(v=>{ const d=cols.length>1&&isFinite(v)&&isFinite(base)&&Math.abs(v-base)>1e-12*Math.max(1,Math.abs(base)); return `<td class="${d?'diff':''}">${fe(isFinite(v)?v*(scale||1):v,4)}</td>`; }).join(''); };
+  const hasDiff=vals=>vals.some(v=>isFinite(v)&&isFinite(vals[0])&&Math.abs(v-vals[0])>1e-12*Math.max(1,Math.abs(vals[0])));
+  if(ST.parMode==='key'){
+    for(let mi=0;mi<nM;mi++){
+      const e0=dps[0][mi].e; h+=`<table>${head(nM>1?esc(e0.name)+' · '+esc(e0.model):'參數')}<tbody>`;
+      let sec='';
+      KEY.forEach(k=>{
+        if(k[0].startsWith('__')){ sec=k[1]; return; }
+        const [id,name,unit,desc,src,scale]=k;
+        const vals=dps.map(dp=>{ const x=dp[mi]; if(!x) return NaN; if(src==='p') return x.P[id]; if(src==='m') return x.v[id]!==undefined?x.v[id]:x.e.mp[id]; return x.v[id]; });
+        if(vals.every(v=>v===undefined||!isFinite(v))) return;
+        if(q&&!LC(name+' '+desc+' '+id).includes(q)) return;
+        if(onlyDiff&&!hasDiff(vals)) return;
+        if(sec){ h+=`<tr><td class="l" colspan="${cols.length+3}" style="background:#fafbfc;color:#4a5872;font-weight:650">${esc(sec)}</td></tr>`; sec=''; }
+        h+=`<tr><td class="l"><b>${esc(name)}</b></td><td class="l">${esc(unit)}</td>${rowVals(vals,scale)}<td class="desc">${esc(desc)}${src==='p'?'(此 W/L 有效值)':''}</td></tr>`;
+      });
+      h+='</tbody></table>';
+    }
+  } else if(ST.parMode==='all'){
+    for(let mi=0;mi<nM;mi++){
+      const e0=dps[0][mi].e; const keys=[...new Set(dps.flatMap(dp=>dp[mi]?Object.keys(dp[mi].e.mp):[]))].filter(k=>k!=='__type');
+      h+=`<table>${head(esc(e0.name)+' · '+esc(e0.model)+'(卡片值)')}<tbody>`;
+      keys.forEach(k=>{ if(q&&!LC(k).includes(q)) return; const vals=dps.map(dp=>dp[mi]?dp[mi].e.mp[k]:NaN); if(onlyDiff&&!hasDiff(vals)) return;
+        h+=`<tr><td class="l">${esc(k)}</td><td class="l"></td>${rowVals(vals)}</tr>`; });
+      h+='</tbody></table>';
+    }
+  } else {
+    // subckt-level params (top-level instance scope + nested)
+    const rows=new Map();
+    cols.forEach((c,ci)=>{ const sc=c.circ.scope; if(!sc) return; const order=[...new Set((c.circ.paramOrder||[]).concat([...sc.defs.keys()]))];
+      order.forEach(k=>{ let v; try{ v=sc.get(k); }catch(x){ v=NaN; } if(!rows.has(k)) rows.set(k,[]); rows.get(k)[ci]=v; }); });
+    h+=`<table>${head('子電路參數('+esc(ST.dev.name)+')')}<tbody>`;
+    rows.forEach((vals,k)=>{ if(q&&!LC(k).includes(q)) return; vals=cols.map((_,i)=>vals[i]); if(onlyDiff&&!hasDiff(vals)) return; h+=`<tr><td class="l">${esc(k)}</td>${rowVals(vals)}</tr>`; });
+    h+='</tbody></table><div class="note" style="padding:6px 8px">頂層子電路的 .param 與預設參數(已代入 W、L 與 corner 參數)。HV 元件的汲極漂移電阻係數(Q0、Q1…)在這裡。</div>';
+  }
+  $('parTbl').innerHTML=h||'<div class="note" style="padding:10px">沒有符合的參數</div>';
+}
+
+/* ---------- downloads ---------- */
+function dl(name,blob){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500); }
+function svgPng(el,name){ const box=$(el); if(!box._svg) return; const img=new Image(); const W=box._map.W, H=box._map.H; img.onload=()=>{ const c=document.createElement('canvas'); c.width=W*2; c.height=H*2; const g=c.getContext('2d'); g.scale(2,2); g.drawImage(img,0,0,W,H); c.toBlob(b=>dl(name,b),'image/png'); }; img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(box._svg); }
+const base=()=>`${ST.dev.name}_W${$('inW').value}_L${$('inL').value}`;
+$('dlLog').onclick=()=>svgPng('cLog',base()+'_IdVg_log.png');
+$('dlLin').onclick=()=>svgPng('cLin',base()+'_IdVg_lin.png');
+/* ---------- analyzer-format CSV (same layout as the tester chart export) ---------- */
+function wlTok(v,isL){ // inverse of the analyzer's size-code parser: 5 -> "5", 1.6 -> "16", 0.6 -> "06", 0.25 -> "025", 12.5 -> "125"
+  v=+(+v).toPrecision(4); if(!(v>0)) return '';
+  if(v<1) return '0'+String(v).split('.')[1];
+  const s=String(v);
+  if(Number.isInteger(v)) return isL&&v>=10?s+'0':s;
+  const [a,b]=s.split('.'); if(a.length===1) return a+b; return isL?s:a+b;
+}
+const numS=v=>String(+(+v).toPrecision(6));
+function itemName(c){
+  const R=ST.res, tpl=$('exItem').value||'{meas}_{vb}G_{dev}{wl}';
+  const wl=wlTok(R.W*1e6/R.NF,false)+'X'+wlTok(R.L*1e6,true);
+  return tpl.replace(/\{meas\}/g,Math.abs(c.vd)<=0.2?'VTL':'VTS').replace(/\{vb\}/g,numS(Math.abs(c.vb))).replace(/\{vd\}/g,numS(Math.abs(c.vd)))
+    .replace(/\{dev\}/g,ST.dev.name.toUpperCase()).replace(/\{wl\}/g,wl).replace(/\{corner\}/g,c.corner).replace(/\{t\}/g,numS(c.T)).replace(/[,"\r\n]/g,' ').toUpperCase();
+}
+function exPreview(){ const R=ST.res; if(!R||!R.curves.length){ $('exPreview').textContent=''; return; } const c=R.curves[0];
+  $('exPreview').textContent='例:'+itemName(c)+(R.curves.length>1?'、'+itemName(R.curves[R.curves.length-1]):''); }
+function chartCSV(){
+  const R=ST.res; const norm=$('exNorm').value==='w', Wum=R.W*1e6;
+  const multiT=new Set(R.curves.map(c=>c.T)).size>1;
+  const groups=new Map(); R.curves.forEach(c=>{ const k=c.corner+(multiT?'@'+numS(c.T)+'C':''); if(!groups.has(k)) groups.set(k,[]); groups.get(k).push(c); });
+  const rows=['Chart No.,Title,Axis,X Label,Y Label,Legend,X-Y Data']; let n=0;
+  groups.forEach((arr,lot)=>{ n++;
+    const title=`${lot} SPICE_${ST.dev.name}_W${numS(Wum)}_L${numS(R.L*1e6)} / Id${norm?' (normalized)':''}`;
+    rows.push([n,title,'x','Vg','Id',''].concat(R.vg.map(v=>numS(v))).join(','));
+    const used=new Map();
+    arr.forEach(c=>{ let nm=itemName(c); const k=used.get(nm)||0; used.set(nm,k+1); if(k) nm+='_'+(k+1);
+      rows.push(['','','y1','','',nm].concat(c.pts.map(p=>numS(norm?p.id/Wum:p.id))).join(',')); });
+  });
+  return rows.join('\r\n')+'\r\n';
+}
+$('dlChart').onclick=()=>{ if(!ST.res||!ST.res.curves.length) return; dl(base()+'_IdVg_chart.csv',new Blob([chartCSV()],{type:'text/csv'})); };
+$('dlCsv').onclick=()=>{ const R=ST.res; if(!R) return; const hd=['Vg(V)'].concat(R.curves.map(c=>'Id['+label(c)+'](A)')); let s=hd.join(',')+'\n';
+  R.vg.forEach((v,i)=>{ s+=[v].concat(R.curves.map(c=>c.pts[i].id)).join(',')+'\n'; });
+  s+='\n曲線,Corner,T(C),Vb(V),Vd(V),Vt_cc(V),Vt_ELR(V),SS(mV/dec),gm_max(S),Vg@gm_max(V),Ion(A),Ioff(A),DIBL(mV/V)\n';
+  R.curves.forEach((c,i)=>{ const e=c.ex||{}; s+=[i+1,c.corner,c.T,c.vb,c.vd,e.vtcc,e.vtelr,e.ss,e.gmmax,e.vgm,e.ion,e.ioff,e.dibl].map(v=>v===undefined||(typeof v==='number'&&!isFinite(v))?'':v).join(',')+'\n'; });
+  dl(base()+'_IdVg.csv',new Blob(['﻿'+s],{type:'text/csv'})); };
+$('dlPar').onclick=()=>{ const R=ST.res; if(!R) return; const cols=R.models; const dps=cols.map(deviceParams); let s='';
+  (dps[0]||[]).forEach((x,mi)=>{ s+=`${x.e.name} ${x.e.model}\n參數,單位,${cols.map(c=>c.corner).join(',')},說明\n`;
+    KEY.forEach(k=>{ if(k[0].startsWith('__')) return; const [id,name,unit,desc,src,scale]=k; const vals=dps.map(dp=>{ const y=dp[mi]; if(!y) return ''; const v=src==='p'?y.P[id]:src==='m'?(y.v[id]!==undefined?y.v[id]:y.e.mp[id]):y.v[id]; return isFinite(v)?v*(scale||1):''; }); s+=`${name},${unit},${vals.join(',')},${desc}\n`; });
+    s+='\n全部卡片值\n'; const keys=[...new Set(dps.flatMap(dp=>dp[mi]?Object.keys(dp[mi].e.mp):[]))].filter(k=>k!=='__type'); keys.forEach(k=>{ s+=`${k},,${dps.map(dp=>dp[mi]?dp[mi].e.mp[k]:'').join(',')}\n`; }); s+='\n'; });
+  dl(base()+'_params.csv',new Blob(['﻿'+s],{type:'text/csv'})); };
+</script>
+</body>
+</html>
